@@ -146,6 +146,134 @@ function truncateBody(data, maxChars) {
   return data;
 }
 
+// ─── Grid Table Formatting ─────────────────────────────────────────
+
+function formatGrid(rows, { labelMin = 10, valueMin = 20, padding = 1 } = {}) {
+  if (!rows.length) return "";
+
+  const termWidth = process.stdout.columns || 80;
+  const borderAndSep = 3; // │ + padding on each side = 1 + 1 + 1
+
+  const maxLabel = Math.max(labelMin, ...rows.map((r) => r.label.length));
+  const maxAvailableValue = termWidth - maxLabel - borderAndSep - (padding * 2);
+  const targetValueWidth = Math.max(valueMin, ...rows.map((r) => {
+    return Math.max(...String(r.value).split("\n").map((l) => l.length));
+  }));
+  const valueWidth = Math.min(targetValueWidth, maxAvailableValue);
+
+  function wrapLine(text, width) {
+    if (width <= 0) return [text];
+    const lines = [];
+    for (const raw of String(text).replace(/\r\n/g, "\n").replace(/\r/g, "").split("\n")) {
+      if (raw.length <= width) { lines.push(raw); continue; }
+      let line = "";
+      for (const word of raw.split(/(\s+)/)) {
+        if (line.length + word.length > width && line.length > 0) {
+          lines.push(line);
+          line = word.trimStart();
+        } else {
+          line += word;
+        }
+      }
+      if (line) lines.push(line);
+    }
+    while (lines.length && !lines[lines.length - 1]) lines.pop();
+    return lines;
+  }
+
+  const prepared = rows.map((r) => ({
+    label: r.label,
+    lines: wrapLine(r.value, valueWidth),
+  }));
+
+  const lw = maxLabel + padding * 2;
+  const vw = valueWidth + padding * 2;
+
+  const top = "┌" + "─".repeat(lw) + "┬" + "─".repeat(vw) + "┐";
+  const mid = "├" + "─".repeat(lw) + "┼" + "─".repeat(vw) + "┤";
+  const bot = "└" + "─".repeat(lw) + "┴" + "─".repeat(vw) + "┘";
+
+  function pad(text, width) {
+    const s = String(text);
+    return " ".repeat(padding) + s + " ".repeat(Math.max(0, width - s.length - padding));
+  }
+
+  const parts = [top];
+  for (let i = 0; i < prepared.length; i++) {
+    const row = prepared[i];
+    for (let j = 0; j < row.lines.length; j++) {
+      const label = j === 0 ? row.label : "";
+      parts.push("│" + pad(label, lw) + "│" + pad(row.lines[j], vw) + "│");
+    }
+    if (i < prepared.length - 1) parts.push(mid);
+  }
+  parts.push(bot);
+  return parts.join("\n");
+}
+
+function formatMessageTable(msg) {
+  function humanSize(bytes) {
+    if (!bytes || bytes <= 0) return "";
+    if (bytes < 1024) return bytes + " B";
+    if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + " KB";
+    return (bytes / (1024 * 1024)).toFixed(1) + " MB";
+  }
+
+  const body = (msg.parts?.text || msg.body || "").replace(/\r\n/g, "\n").replace(/\r/g, "");
+  const attachments = msg.parts?.attachments || msg.attachments || [];
+  const rows = [
+    { label: "ID", value: String(msg.id ?? "") },
+    { label: "Subject", value: msg.subject || "" },
+    { label: "From", value: msg.author || "" },
+  ];
+  if (msg.recipients?.length) {
+    rows.push({ label: "To", value: msg.recipients.join("\n") });
+  }
+  if (msg.ccList?.length) {
+    rows.push({ label: "CC", value: msg.ccList.join("\n") });
+  }
+  if (msg.bccList?.length) {
+    rows.push({ label: "BCC", value: msg.bccList.join("\n") });
+  }
+  rows.push(
+    { label: "Date", value: msg.date || "" },
+    { label: "Read", value: msg.read ? "✓" : "✗" },
+    { label: "Flagged", value: msg.flagged ? "✓" : "✗" },
+    { label: "Junk", value: msg.junk ? "✓" : "✗" },
+  );
+  if (msg.size) {
+    rows.push({ label: "Size", value: humanSize(msg.size) });
+  }
+  if (msg.folder) {
+    const name = msg.folder.name;
+    const path = msg.folder.path;
+    const folder = (name && name !== path?.split("/").pop()) ? `${path} (${name})` : (path || name || "");
+    rows.push({ label: "Folder", value: folder });
+  }
+  if (msg.tags?.length) {
+    rows.push({ label: "Tags", value: msg.tags.join("\n") });
+  }
+  if (msg.priority) {
+    rows.push({ label: "Priority", value: String(msg.priority) });
+  }
+  if (body) {
+    rows.push({ label: "Body", value: body });
+  }
+  if (attachments.length) {
+    rows.push({
+      label: "Attachments",
+      value: attachments.map((a) => {
+        const name = a.name || a.fileName || "unnamed";
+        const meta = [];
+        if (a.contentType) meta.push(a.contentType);
+        if (a.size) meta.push(humanSize(a.size));
+        return meta.length ? `${name} (${meta.join(", ")})` : name;
+      }).join("\n"),
+    });
+  }
+  return formatGrid(rows);
+}
+
 // ─── Standard Output ───────────────────────────────────────────────
 
 /**
@@ -188,8 +316,14 @@ export function output(data, format = "json", opts = {}) {
             folder: m.folder?.path,
           }))
         );
+      } else if (inner?.subject && inner?.author) {
+        process.stdout.write(formatMessageTable(inner) + "\n");
       } else {
-        process.stdout.write(JSON.stringify(data, null, 2) + "\n");
+        const rows = Object.entries(inner).map(([k, v]) => ({
+          label: k,
+          value: typeof v === "object" ? JSON.stringify(v) : String(v ?? ""),
+        }));
+        process.stdout.write(formatGrid(rows) + "\n");
       }
       break;
     }

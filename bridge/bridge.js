@@ -11,6 +11,7 @@
  *
  * Environment variables:
  *   TB_BRIDGE_TIMEOUT  default per-request timeout in ms (default: 120000)
+ *   TB_AUTH_TOKEN       if set, all requests must include Authorization: Bearer <token>
  *
  * Per-request override: HTTP clients can pass `X-TB-Timeout: <ms>` header.
  */
@@ -80,7 +81,7 @@ function forwardToExtension(method, path, body, timeoutMs = DEFAULT_TIMEOUT) {
 
 const httpServer = createServer(async (req, res) => {
   // CORS headers
-  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Origin", `http://127.0.0.1:${HTTP_PORT}`);
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS");
   res.setHeader("Access-Control-Allow-Headers", "Content-Type, Authorization, X-TB-Timeout");
   res.setHeader("Content-Type", "application/json");
@@ -89,6 +90,17 @@ const httpServer = createServer(async (req, res) => {
     res.writeHead(200);
     res.end();
     return;
+  }
+
+  // Auth token enforcement (backwards-compatible: no token set = allow all)
+  const AUTH_TOKEN = process.env.TB_AUTH_TOKEN;
+  if (AUTH_TOKEN) {
+    const header = req.headers["authorization"];
+    if (header !== `Bearer ${AUTH_TOKEN}`) {
+      res.writeHead(401);
+      res.end(JSON.stringify({ error: "Unauthorized: invalid or missing auth token" }));
+      return;
+    }
   }
 
   // Bridge status endpoint (doesn't need extension)

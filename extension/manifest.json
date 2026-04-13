@@ -1,12 +1,12 @@
 {
   "manifest_version": 2,
-  "name": "Thunderbird AI Bridge",
+  "name": "Thunderbird CLI Bridge",
   "version": "2.0.0",
-  "description": "Connects Thunderbird to AI agents via WebSocket bridge",
-  "author": "thunderbird-ai",
+  "description": "Connects Thunderbird to CLI agents via WebSocket bridge",
+  "author": "thunderbird-cli",
   "browser_specific_settings": {
     "gecko": {
-      "id": "thunderbird-ai@extension",
+      "id": "thunderbird-cli-bridge@extension",
       "strict_min_version": "128.0"
     }
   },

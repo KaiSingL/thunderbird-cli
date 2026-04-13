@@ -12,7 +12,7 @@ import { join } from "path";
 
 const CONFIG_PATHS = [
   join(homedir(), ".config", "thunderbird-cli", "config.json"),
-  join(homedir(), ".config", "thunderbird-ai", "config.json"),
+  join(homedir(), ".config", "thunderbird-cli-bridge", "config.json"),
 ];
 
 function loadConfig() {

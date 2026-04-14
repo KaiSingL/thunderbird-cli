@@ -1,31 +1,29 @@
 # thunderbird-cli
 
-> Give Claude (and other AI agents) full access to your email through Mozilla Thunderbird.
+> CLI for Thunderbird email — built for humans and AI agents.
 
-[![tests](https://github.com/vitalio-sh/thunderbird-cli/actions/workflows/test.yml/badge.svg)](https://github.com/vitalio-sh/thunderbird-cli/actions/workflows/test.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Node](https://img.shields.io/badge/node-%3E%3D20-brightgreen)](https://nodejs.org)
 [![Thunderbird](https://img.shields.io/badge/thunderbird-128%2B-blue)](https://www.thunderbird.net)
-[![MCP](https://img.shields.io/badge/MCP-compatible-purple)](https://modelcontextprotocol.io)
 
 <!-- TODO: add demo.gif — see assets/README.md for recording instructions -->
 
 ## Why
 
-IMAP libraries force you to manage credentials, OAuth flows, and sync state — dangerous in an AI-agent context. **Thunderbird already solves all of that.** This tool treats Thunderbird as the source of truth and exposes every capability as a CLI command or MCP tool, so AI agents can read, search, and write email without ever touching a password.
+IMAP libraries force you to manage credentials, OAuth flows, and sync state — dangerous for automation. **Thunderbird already solves all of that.** This CLI exposes Thunderbird's capabilities as 38 simple commands — equally usable from a shell prompt or by an AI agent.
 
 Tested at scale: **22 accounts, 249,000+ messages, 86,000+ unread** — all managed live through a single CLI.
 
 ## Features
 
 - 🔐 **Zero credential exposure** — all IMAP/SMTP stays in Thunderbird
-- 🤖 **Claude Desktop ready** — 12 MCP tools, one-line config
 - 📨 **38 CLI commands** — read, search, compose, reply, bulk ops, folder CRUD, attachments
+- 🤖 **AI-agent friendly** — works with any AI agent via server or shell
 - 🛡️ **Safe by default** — compose/reply/forward save as drafts; permanent delete requires `--confirm`
 - 🎯 **Token-optimized** — `--fields` selection, `--compact` mode, `--max-body` truncation
 - 🏠 **Localhost-only** — no cloud, no telemetry, nothing leaves your machine
 - ✅ **Thunderbird 128+** — signed and approved on addons.thunderbird.net
-- 🧪 **80 tests** — 46 CLI/bridge + 34 MCP integration tests
+- 🧪 **80 tests** — 46 CLI/bridge + 34 integration tests
 
 ## Quick Start
 
@@ -74,9 +72,30 @@ tb bulk move "account1://INBOX" "account1://Archive" \
 
 Full command reference: **[docs/COMMANDS.md](docs/COMMANDS.md)**
 
-## Use with Claude Desktop
+## How It Works
 
-Add to your Claude Desktop config (`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS):
+```
+                                             ┌─── Thunderbird Desktop
+                                             │    (your accounts)
+Host (macOS / Linux / Windows):              │
+                                             ↓
+  You ──────────────────────────→ tb CLI ────┐
+  Scripts / AI agents ───────────→ tb CLI ────┤─→ Bridge ─→ Extension ─→ messenger.*
+                                               HTTP :7700  WebSocket :7701
+```
+
+| Component | Role |
+|---|---|
+| **Extension** (`extension/`) | Thunderbird WebExtension. Calls `messenger.*` APIs. 43 route handlers. |
+| **Bridge** (`bridge/`) | Stateless HTTP↔WebSocket proxy daemon. No business logic. |
+| **CLI** (`cli/`) | `tb` command — 38 commands. Thin HTTP client. JSON output. |
+| **Server** (`mcp/`) | Optional server for AI agents — 12 curated tools. |
+
+Thunderbird is the source of truth. The CLI never caches or stores email data.
+
+## AI Agent Integration
+
+The `tb` CLI works directly from any shell. For AI agents that support tool servers, add to your agent config (`~/Library/Application Support/Claude/claude_desktop_config.json` on macOS):
 
 ```json
 {
@@ -89,35 +108,14 @@ Add to your Claude Desktop config (`~/Library/Application Support/Claude/claude_
 }
 ```
 
-Restart Claude Desktop. Now ask:
+Then ask your agent:
 
 > *"How many unread emails do I have?"*
 > *"Find invoices from AWS last month"*
 > *"Reply to message 118 saying I'll attend — save as draft"*
 > *"Download the PDF attachment from message 245"*
 
-Full MCP guide: **[mcp/README.md](mcp/README.md)**
-
-## How It Works
-
-```
-                                            ┌─── Thunderbird Desktop
-                                            │    (your accounts)
-Host (macOS / Linux / Windows):             │
-                                            ↓
-  AI Agent (Claude Code, scripts) ─→ tb CLI ─┐
-                                              ├─→ Bridge ─→ Extension ─→ messenger.*
-  Claude Desktop ──────────────────→ tb-mcp ─┘   HTTP :7700  WebSocket :7701
-```
-
-| Component | Role |
-|---|---|
-| **Extension** (`extension/`) | Thunderbird WebExtension. Calls `messenger.*` APIs. 43 route handlers. |
-| **Bridge** (`bridge/`) | Stateless HTTP↔WebSocket proxy daemon. No business logic. |
-| **CLI** (`cli/`) | `tb` command — 38 commands. Thin HTTP client. JSON output. |
-| **MCP** (`mcp/`) | `tb-mcp` server — 12 curated tools for Claude Desktop. |
-
-Thunderbird is the source of truth. The CLI never caches or stores email data.
+Full guide: **[mcp/README.md](mcp/README.md)**
 
 ## Documentation
 
@@ -126,7 +124,7 @@ Thunderbird is the source of truth. The CLI never caches or stores email data.
 | [docs/SETUP.md](docs/SETUP.md) | Installation, background service, Docker, troubleshooting |
 | [docs/COMMANDS.md](docs/COMMANDS.md) | Full reference for all 38 CLI commands |
 | [docs/CLAUDE.md](docs/CLAUDE.md) | AI-agent-focused quick reference + security rules |
-| [mcp/README.md](mcp/README.md) | Claude Desktop integration guide |
+| [mcp/README.md](mcp/README.md) | AI agent integration guide |
 | [SPEC.md](SPEC.md) | Full technical specification |
 | [SECURITY.md](SECURITY.md) | Threat model, prompt-injection defenses |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Dev setup, code style, PR process |

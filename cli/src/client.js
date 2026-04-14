@@ -211,7 +211,7 @@ function formatGrid(rows, { labelMin = 10, valueMin = 20, padding = 1 } = {}) {
   return parts.join("\n");
 }
 
-function formatMessageTable(msg) {
+function formatMessageTable(msg, { utc = false } = {}) {
   function humanSize(bytes) {
     if (!bytes || bytes <= 0) return "";
     if (bytes < 1024) return bytes + " B";
@@ -236,7 +236,7 @@ function formatMessageTable(msg) {
     rows.push({ label: "BCC", value: msg.bccList.join("\n") });
   }
   rows.push(
-    { label: "Date", value: msg.date || "" },
+    { label: "Date", value: formatDate(msg.date, utc) },
     { label: "Read", value: msg.read ? "✓" : "✗" },
     { label: "Flagged", value: msg.flagged ? "✓" : "✗" },
     { label: "Junk", value: msg.junk ? "✓" : "✗" },
@@ -272,6 +272,19 @@ function formatMessageTable(msg) {
     });
   }
   return formatGrid(rows);
+}
+
+/**
+ * Format an ISO date string for display.
+ * Defaults to local time; use utc=true for UTC.
+ */
+function formatDate(isoStr, utc = false) {
+  if (!isoStr) return isoStr || "";
+  if (utc) return isoStr.slice(0, 16);
+  const d = new Date(isoStr);
+  if (isNaN(d.getTime())) return isoStr;
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 // ─── Standard Output ───────────────────────────────────────────────
@@ -311,13 +324,13 @@ export function output(data, format = "json", opts = {}) {
             id: m.id,
             from: m.author?.slice(0, 30),
             subject: m.subject?.slice(0, 50),
-            date: m.date?.slice(0, 16),
+            date: formatDate(m.date, opts.utc),
             read: m.read ? "✓" : "✗",
             folder: m.folder?.path,
           }))
         );
       } else if (inner?.subject && inner?.author) {
-        process.stdout.write(formatMessageTable(inner) + "\n");
+        process.stdout.write(formatMessageTable(inner, { utc: opts.utc }) + "\n");
       } else {
         const rows = Object.entries(inner).map(([k, v]) => ({
           label: k,

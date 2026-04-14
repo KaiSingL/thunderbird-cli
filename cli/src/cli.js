@@ -62,7 +62,8 @@ program
   .option("--fields <csv>", "comma-separated fields to include in output")
   .option("--compact", "strip null values and minimize output")
   .option("--max-body <chars>", "truncate message bodies to N characters")
-  .option("--timeout <ms>", "request timeout in milliseconds", "30000");
+  .option("--timeout <ms>", "request timeout in milliseconds", "30000")
+  .option("--utc", "display dates in UTC instead of local time");
 
 // ─── Helpers ──────────────────────────────────────────────────────────
 
@@ -71,6 +72,7 @@ function getOutputOpts(globalOpts) {
   if (globalOpts.fields) opts.fields = globalOpts.fields.split(",").map(s => s.trim());
   if (globalOpts.compact) opts.compact = true;
   if (globalOpts.maxBody) opts.maxBody = parseInt(globalOpts.maxBody);
+  if (globalOpts.utc) opts.utc = true;
   return opts;
 }
 

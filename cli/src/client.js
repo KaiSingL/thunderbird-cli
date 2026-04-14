@@ -211,7 +211,7 @@ function formatGrid(rows, { labelMin = 10, valueMin = 20, padding = 1 } = {}) {
   return parts.join("\n");
 }
 
-function formatMessageTable(msg, { utc = false } = {}) {
+function formatMessageTable(msg) {
   function humanSize(bytes) {
     if (!bytes || bytes <= 0) return "";
     if (bytes < 1024) return bytes + " B";
@@ -236,7 +236,7 @@ function formatMessageTable(msg, { utc = false } = {}) {
     rows.push({ label: "BCC", value: msg.bccList.join("\n") });
   }
   rows.push(
-    { label: "Date", value: formatDate(msg.date, utc) },
+    { label: "Date", value: msg.date || "" },
     { label: "Read", value: msg.read ? "✓" : "✗" },
     { label: "Flagged", value: msg.flagged ? "✓" : "✗" },
     { label: "Junk", value: msg.junk ? "✓" : "✗" },
@@ -287,6 +287,22 @@ function formatDate(isoStr, utc = false) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
+/**
+ * Recursively transform all "date" keys in data using formatDate.
+ * Applies local/UTC formatting consistently across all output formats.
+ */
+function transformDates(data, utc = false) {
+  if (Array.isArray(data)) return data.map(item => transformDates(item, utc));
+  if (data && typeof data === "object") {
+    const result = {};
+    for (const [k, v] of Object.entries(data)) {
+      result[k] = k === "date" ? formatDate(v, utc) : transformDates(v, utc);
+    }
+    return result;
+  }
+  return data;
+}
+
 // ─── Standard Output ───────────────────────────────────────────────
 
 /**
@@ -309,6 +325,7 @@ export function output(data, format = "json", opts = {}) {
   }
 
   if (opts.compact) data = compactify(data);
+  data = transformDates(data, opts.utc);
 
   switch (format) {
     case "compact":
@@ -324,13 +341,13 @@ export function output(data, format = "json", opts = {}) {
             id: m.id,
             from: m.author?.slice(0, 30),
             subject: m.subject?.slice(0, 50),
-            date: formatDate(m.date, opts.utc),
+            date: m.date,
             read: m.read ? "✓" : "✗",
             folder: m.folder?.path,
           }))
         );
       } else if (inner?.subject && inner?.author) {
-        process.stdout.write(formatMessageTable(inner, { utc: opts.utc }) + "\n");
+        process.stdout.write(formatMessageTable(inner) + "\n");
       } else {
         const rows = Object.entries(inner).map(([k, v]) => ({
           label: k,

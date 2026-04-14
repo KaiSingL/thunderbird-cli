@@ -175,36 +175,79 @@ async function handleRequest({ method, path, body }) {
             unreadOnly, flagged, limit = 25, fromDate, toDate,
             folderId, tag, hasAttachment, sizeMin, sizeMax,
             includeJunk } = body || {};
-    const q = {};
-    if (query) q.body = query;
-    if (accountId) q.accountId = accountId;
-    if (fromAddress) q.author = fromAddress;
-    if (toAddress) q.recipients = toAddress;
-    if (subject) q.subject = subject;
-    if (unreadOnly) q.unread = true;
-    if (flagged !== undefined) q.flagged = flagged;
-    if (fromDate) q.fromDate = new Date(fromDate);
-    if (toDate) q.toDate = new Date(toDate);
-    if (folderId) q.folderId = folderId;
-    if (hasAttachment) q.attachment = true;
-    if (!includeJunk) q.junk = false;
 
-    const result = await collectMessages(
-      () => messenger.messages.query(q), limit
-    );
+    // Build base query with all non-query filters
+    const baseQ = {};
+    if (accountId) baseQ.accountId = accountId;
+    if (fromAddress) baseQ.author = fromAddress;
+    if (toAddress) baseQ.recipients = toAddress;
+    if (subject) baseQ.subject = subject;
+    if (unreadOnly) baseQ.unread = true;
+    if (flagged !== undefined) baseQ.flagged = flagged;
+    if (fromDate) baseQ.fromDate = new Date(fromDate);
+    if (toDate) baseQ.toDate = new Date(toDate);
+    if (folderId) baseQ.folderId = folderId;
+    if (hasAttachment) baseQ.attachment = true;
+    if (!includeJunk) baseQ.junk = false;
+
+    let messages;
+    let hasMore = false;
+
+    if (query) {
+      // When a general query is provided, search across body, subject, and
+      // author with OR semantics by issuing parallel queries and deduplicating.
+      // Skip subject/author parallel queries if the user explicitly provided
+      // those filters (they're already AND constraints in baseQ).
+      const queries = [
+        { ...baseQ, body: query },
+      ];
+      if (!subject) queries.push({ ...baseQ, subject: query });
+      if (!fromAddress) queries.push({ ...baseQ, author: query });
+
+      // Use a higher per-query limit to improve recall before dedup & slice
+      const fetchLimit = limit * 3;
+      const results = await Promise.all(
+        queries.map((q) => collectMessages(() => messenger.messages.query(q), fetchLimit))
+      );
+
+      // Merge and deduplicate by message id
+      const seen = new Set();
+      const merged = [];
+      for (const r of results) {
+        for (const msg of r.messages) {
+          if (!seen.has(msg.id)) {
+            seen.add(msg.id);
+            merged.push(msg);
+          }
+        }
+      }
+
+      // Sort by date descending
+      merged.sort((a, b) => new Date(b.date) - new Date(a.date));
+
+      // Apply limit on merged results; preserve hasMore if we got more than limit
+      hasMore = merged.length > limit;
+      messages = merged.slice(0, limit);
+    } else {
+      // No general query — single search with base filters only
+      const result = await collectMessages(
+        () => messenger.messages.query(baseQ), limit
+      );
+      messages = result.messages;
+      hasMore = result.hasMore || false;
+    }
 
     // Client-side filtering for tag, sizeMin, sizeMax
     if (tag || sizeMin || sizeMax) {
-      result.messages = result.messages.filter((msg) => {
+      messages = messages.filter((msg) => {
         if (tag && !(msg.tags || []).includes(tag)) return false;
         if (sizeMin && (msg.size || 0) < sizeMin) return false;
         if (sizeMax && (msg.size || 0) > sizeMax) return false;
         return true;
       });
-      result.total = result.messages.length;
     }
 
-    return result;
+    return { messages, total: messages.length, offset: 0, hasMore };
   }
 
   // ─── List messages in folder ────────────────────────────────────

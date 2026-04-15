@@ -1,6 +1,6 @@
 # Email Management via `tb` CLI
 
-The `tb` CLI connects to Thunderbird (must be running with the thunderbird-cli-bridge extension) to manage all email accounts. All output is JSON in `{ok, data}` format.
+The `tb` CLI connects to Thunderbird (must be running with the thunderbird-cli-bridge extension) to manage all email accounts. In v2, the default output is **token-efficient for AI agents**: compact JSON when piped, table format on TTY. Use `--format json --pretty --envelope --verbose --fields full` to restore v1-style output.
 
 ## Quick Reference
 
@@ -11,9 +11,10 @@ tb stats <accountId> --folders        # per-folder breakdown
 tb recent --hours 4                   # last 4 hours across all accounts
 
 # Find emails
-tb search "invoice" --limit 10 --fields id,from,subject,date
+tb search "invoice" --limit 10 --fields short
+tb search "invoice" --limit 10 --fields id,subject,date   # specific fields
 tb search "" --from "boss@co.com" --unread --since 7d
-tb search "report" --account account1 --has-attachment
+tb search "report" --account account1 --has-attachment --fields full
 
 # Read
 tb read <messageId>                   # headers + text body
@@ -25,7 +26,7 @@ tb thread <messageId>                 # full conversation
 
 # List folder contents
 tb list <folderId> --limit 20 --sort date --sort-order desc
-tb list <folderId> --unread --fields id,author,subject
+tb list <folderId> --unread --fields short
 
 # Act on messages
 tb mark <messageId> --read
@@ -78,12 +79,33 @@ tb identities
 
 ## Output Format
 
-All commands return `{ok: true, data: ...}` or `{ok: false, error: ..., code: ...}`.
+**Default behavior (v2)** — optimized for AI token efficiency:
+- **Piped (non-TTY):** compact JSON, no envelope, nulls stripped, short fields for `search`/`list`/`recent`
+- **TTY (interactive):** table format with colors and summary lines
+- `search`, `list`, `recent` default to `--fields short` (`id, author, subject, date, read, flagged, tags`)
+- Use `--fields full` to get all fields, or `--fields id,subject,date` for specific fields
 
-Use `--fields` to minimize token cost:
+**Error format** always uses envelope: `{"ok":false,"error":"...","code":"..."}`
+
+### Restoring v1 behavior
+
 ```bash
-tb search "invoice" --fields id,subject,date    # only these fields
-tb stats --compact                               # strip nulls
+tb search "invoice" --format json --pretty --envelope --verbose --fields full
+#  = old JSON with: pretty indent, {ok,data} envelope, nulls included, all fields
+```
+
+### Token optimization flags
+
+```bash
+tb search "invoice" --fields short          # short fields (default)
+tb search "invoice" --fields id,subject,date # specific fields only
+tb search "invoice" --fields full            # all fields
+tb stats --pretty                             # pretty-print JSON
+tb accounts --envelope                       # wrap in {ok, data}
+tb read 123 --verbose                         # include nulls and empty arrays
+tb read 123 --max-body 2000                  # truncate body
+
+# --compact is deprecated (now default behavior) but still accepted
 ```
 
 ## Key Notes
@@ -98,6 +120,11 @@ tb stats --compact                               # strip nulls
 - **Relative dates** work in `--since`/`--until`: `7d`, `2w`, `3m`, `1y`, `today`, `yesterday`
 - **Batch operations** — `mark`, `move`, `copy`, `delete`, `archive` all accept comma-separated IDs
 - **Timeout** — SMTP send operations may need `--timeout 60000` (60s)
+- **Default output (v2)** — compact JSON when piped, table on TTY; `search`/`list`/`recent` default to short fields
+- **All fields** — use `--fields full`; specific fields with `--fields id,subject,date`
+- **v1 behavior** — `--format json --pretty --envelope --verbose --fields full`
+- **`--compact` deprecated** — now default behavior, still accepted as a flag
+- **`--utc`** — display dates in UTC instead of local timezone
 - All email credentials stay in Thunderbird — nothing leaves the machine
 
 ## Email Security Rules

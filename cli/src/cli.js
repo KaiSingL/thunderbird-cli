@@ -54,23 +54,48 @@ function mimeToExt(contentType) {
 
 const program = new Command();
 
+const FIELD_PRESETS = {
+  short: ["id", "author", "subject", "date", "read", "flagged", "tags"],
+  full: null, // null means all fields
+};
+
+function getFormat(globalOpts) {
+  return globalOpts.format || (process.stdout.isTTY ? "table" : "json");
+}
+
 program
   .name("tb")
   .description("AI-agent email management via Thunderbird")
   .version("1.0.0")
-  .option("-f, --format <type>", "output format: json, compact, table", "json")
-  .option("--fields <csv>", "comma-separated fields to include in output")
-  .option("--compact", "strip null values and minimize output")
+  .option("-f, --format <type>", "output format: json, compact, table (default: table when TTY, json when piped)")
+  .option("--fields <preset>", "fields to include: short, full, or comma-separated list")
+  .option("--compact", "(deprecated: now the default behavior; kept for backward compat)")
+  .option("--verbose", "include null values and empty arrays in output")
+  .option("--envelope", "wrap output in {ok, data} envelope")
+  .option("--pretty", "pretty-print JSON output with indentation")
   .option("--max-body <chars>", "truncate message bodies to N characters")
   .option("--timeout <ms>", "request timeout in milliseconds", "30000")
   .option("--utc", "display dates in UTC instead of local time");
 
 // ─── Helpers ──────────────────────────────────────────────────────────
 
-function getOutputOpts(globalOpts) {
+function getOutputOpts(globalOpts, defaultFieldsPreset) {
   const opts = {};
-  if (globalOpts.fields) opts.fields = globalOpts.fields.split(",").map(s => s.trim());
-  if (globalOpts.compact) opts.compact = true;
+  // Field resolution: --fields accepts presets (short, full) or comma-separated names
+  if (globalOpts.fields) {
+    const f = globalOpts.fields.trim();
+    if (f in FIELD_PRESETS) {
+      opts.fields = FIELD_PRESETS[f];
+    } else {
+      opts.fields = f.split(",").map(s => s.trim());
+    }
+  } else if (defaultFieldsPreset) {
+    opts.fields = FIELD_PRESETS[defaultFieldsPreset];
+  }
+  // --compact is a no-op (default behavior now); kept for backward compat
+  if (globalOpts.verbose) opts.verbose = true;
+  if (globalOpts.envelope) opts.envelope = true;
+  if (globalOpts.pretty) opts.pretty = true;
   if (globalOpts.maxBody) opts.maxBody = parseInt(globalOpts.maxBody);
   if (globalOpts.utc) opts.utc = true;
   return opts;
@@ -85,7 +110,7 @@ function run(fn) {
     try {
       await fn(...args);
     } catch (err) {
-      outputError(err, program.opts().format);
+      outputError(err, getFormat(program.opts()));
     }
   };
 }
@@ -102,7 +127,7 @@ program
   .action(run(async () => {
     const g = program.opts();
     const data = await api("GET", "/health", null, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Bridge Status ────────────────────────────────────────────────────
@@ -113,7 +138,7 @@ program
   .action(run(async () => {
     const g = program.opts();
     const data = await api("GET", "/bridge/status", null, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Accounts ─────────────────────────────────────────────────────────
@@ -124,7 +149,7 @@ program
   .action(run(async () => {
     const g = program.opts();
     const data = await api("GET", "/accounts", null, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 program
@@ -133,7 +158,7 @@ program
   .action(run(async (accountId) => {
     const g = program.opts();
     const data = await api("GET", `/accounts/${accountId}`, null, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Identities ───────────────────────────────────────────────────────
@@ -144,7 +169,7 @@ program
   .action(run(async () => {
     const g = program.opts();
     const data = await api("GET", "/identities", null, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Folders ──────────────────────────────────────────────────────────
@@ -155,7 +180,7 @@ program
   .option("--all", "list folders across all accounts")
   .action(run(async (accountId, opts) => {
     const g = program.opts();
-    const fmt = g.format;
+    const fmt = getFormat(g);
     const outOpts = getOutputOpts(g);
     const timeout = getTimeout(g);
 
@@ -185,7 +210,7 @@ program
   .action(run(async (folderId) => {
     const g = program.opts();
     const data = await api("POST", "/folders/info", { folderId }, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Folder Create ────────────────────────────────────────────────────
@@ -196,7 +221,7 @@ program
   .action(run(async (parentFolderId, name) => {
     const g = program.opts();
     const data = await api("POST", "/folders/create", { parentFolderId, name }, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Folder Rename ────────────────────────────────────────────────────
@@ -207,7 +232,7 @@ program
   .action(run(async (folderId, newName) => {
     const g = program.opts();
     const data = await api("POST", "/folders/rename", { folderId, newName }, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Folder Delete ────────────────────────────────────────────────────
@@ -218,7 +243,7 @@ program
   .option("--confirm", "required to confirm deletion")
   .action(run(async (folderId, opts) => {
     const g = program.opts();
-    const fmt = g.format;
+    const fmt = getFormat(g);
     if (!opts.confirm) {
       outputError({ message: "Use --confirm to delete", code: "INVALID_ARGS" }, fmt);
       return;
@@ -242,10 +267,10 @@ program
       if (accountId) body.accountId = accountId;
       if (opts.folders) body.folders = true;
       const data = await api("POST", "/stats", body, timeout);
-      output(data, g.format, getOutputOpts(g));
+      output(data, getFormat(g), getOutputOpts(g));
     } else {
       const data = await api("GET", "/stats", null, timeout);
-      output(data, g.format, getOutputOpts(g));
+      output(data, getFormat(g), getOutputOpts(g));
     }
   }));
 
@@ -291,7 +316,7 @@ program
     if (opts.includeJunk) body.includeJunk = true;
 
     const data = await api("POST", "/messages/search", body, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g, "short"));
   }));
 
 // ─── List Messages ────────────────────────────────────────────────────
@@ -318,7 +343,7 @@ program
     if (opts.sortOrder) body.sortOrder = opts.sortOrder;
 
     const data = await api("POST", "/messages/list", body, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g, "short"));
   }));
 
 // ─── Read Message ─────────────────────────────────────────────────────
@@ -338,22 +363,22 @@ program
 
     if (opts.raw) {
       const data = await api("GET", `/messages/${messageId}/raw`, null, timeout);
-      output(data, g.format, outOpts);
+      output(data, getFormat(g), outOpts);
     } else if (opts.headers) {
       const data = await api("GET", `/messages/${messageId}/headers`, null, timeout);
-      output(data, g.format, outOpts);
+      output(data, getFormat(g), outOpts);
     } else if (opts.full) {
       const data = await api("GET", `/messages/${messageId}/full`, null, timeout);
-      output(data, g.format, outOpts);
+      output(data, getFormat(g), outOpts);
     } else if (opts.checkDownload) {
       const data = await api("GET", `/messages/${messageId}/check-download`, null, timeout);
-      output(data, g.format, outOpts);
+      output(data, getFormat(g), outOpts);
     } else if (opts.bodyOnly) {
       const data = await api("GET", `/messages/${messageId}`, null, timeout);
-      output(data.parts?.text || data.body || "", g.format, { ...outOpts, raw: true });
+      output(data.parts?.text || data.body || "", getFormat(g), { ...outOpts, raw: true });
     } else {
       const data = await api("GET", `/messages/${messageId}`, null, timeout);
-      output(data, g.format, outOpts);
+      output(data, getFormat(g), outOpts);
     }
   }));
 
@@ -366,7 +391,7 @@ program
     const g = program.opts();
     const ids = parseIds(messageIds);
     const data = await api("POST", "/messages/read-batch", { messageIds: ids }, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Thread ───────────────────────────────────────────────────────────
@@ -378,7 +403,7 @@ program
   .action(run(async (messageId) => {
     const g = program.opts();
     const data = await api("GET", `/messages/${messageId}/thread`, null, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Recent ───────────────────────────────────────────────────────────
@@ -400,7 +425,7 @@ program
     if (opts.account) body.accountId = opts.account;
 
     const data = await api("POST", "/recent", body, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g, "short"));
   }));
 
 // ─── Move ─────────────────────────────────────────────────────────────
@@ -415,7 +440,7 @@ program
       messageIds: ids,
       destinationFolderId: folderId,
     }, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Copy ─────────────────────────────────────────────────────────────
@@ -430,7 +455,7 @@ program
       messageIds: ids,
       destinationFolderId: folderId,
     }, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Delete ───────────────────────────────────────────────────────────
@@ -442,7 +467,7 @@ program
   .option("--confirm", "required for permanent delete")
   .action(run(async (messageIds, opts) => {
     const g = program.opts();
-    const fmt = g.format;
+    const fmt = getFormat(g);
     if (opts.permanent && !opts.confirm) {
       outputError({ message: "Use --confirm for permanent delete", code: "INVALID_ARGS" }, fmt);
       return;
@@ -464,7 +489,7 @@ program
     const g = program.opts();
     const ids = parseIds(messageIds);
     const data = await api("POST", "/messages/archive", { messageIds: ids }, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Mark ─────────────────────────────────────────────────────────────
@@ -493,14 +518,14 @@ program
 
     if (ids.length === 1) {
       const data = await api("POST", "/messages/update", { messageId: ids[0], ...flags }, timeout);
-      output(data, g.format, getOutputOpts(g));
+      output(data, getFormat(g), getOutputOpts(g));
     } else {
       const results = [];
       for (const id of ids) {
         const data = await api("POST", "/messages/update", { messageId: id, ...flags }, timeout);
         results.push(data);
       }
-      output(results, g.format, getOutputOpts(g));
+      output(results, getFormat(g), getOutputOpts(g));
     }
   }));
 
@@ -512,7 +537,7 @@ program
   .action(run(async () => {
     const g = program.opts();
     const data = await api("GET", "/tags", null, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Tag ──────────────────────────────────────────────────────────────
@@ -536,7 +561,7 @@ program
       messageId: parseInt(messageId),
       tags,
     }, timeout);
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Tag Create ───────────────────────────────────────────────────────
@@ -547,7 +572,7 @@ program
   .action(run(async (key, label, color) => {
     const g = program.opts();
     const data = await api("POST", "/tags/create", { key, tag: label, color }, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Compose ──────────────────────────────────────────────────────────
@@ -598,7 +623,7 @@ program
     }
 
     const data = await api("POST", "/compose", payload, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Reply ────────────────────────────────────────────────────────────
@@ -636,7 +661,7 @@ program
     }
 
     const data = await api("POST", "/reply", payload, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Forward ──────────────────────────────────────────────────────────
@@ -666,7 +691,7 @@ program
     }
 
     const data = await api("POST", "/forward", payload, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Attachments ──────────────────────────────────────────────────────
@@ -677,7 +702,7 @@ program
   .action(run(async (messageId) => {
     const g = program.opts();
     const data = await api("GET", `/messages/${messageId}/attachments`, null, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Attachment Download ──────────────────────────────────────────────
@@ -709,10 +734,10 @@ program
         writeFileSync(filePath, Buffer.from(data.data, "base64"));
         results.push({ partName: att.partName, name: fileName, path: filePath });
       }
-      output(results, g.format, getOutputOpts(g));
+      output(results, getFormat(g), getOutputOpts(g));
     } else {
       if (!partName) {
-        outputError({ message: "Provide partName or use --all", code: "INVALID_ARGS" }, g.format);
+        outputError({ message: "Provide partName or use --all", code: "INVALID_ARGS" }, getFormat(g));
         return;
       }
       const data = await api("POST", `/messages/${messageId}/attachment`, { partName }, timeout);
@@ -722,9 +747,9 @@ program
           outPath += mimeToExt(data.contentType);
         }
         writeFileSync(outPath, Buffer.from(data.data, "base64"));
-        output({ saved: outPath, size: data.size }, g.format, getOutputOpts(g));
+        output({ saved: outPath, size: data.size }, getFormat(g), getOutputOpts(g));
       } else {
-        output(data, g.format, getOutputOpts(g));
+        output(data, getFormat(g), getOutputOpts(g));
       }
     }
   }));
@@ -746,7 +771,7 @@ program
       if (opts.limit) body.limit = parseInt(opts.limit);
     }
     const data = await api("POST", "/messages/fetch", body, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Download Status ──────────────────────────────────────────────────
@@ -757,7 +782,7 @@ program
   .action(run(async (messageId) => {
     const g = program.opts();
     const data = await api("GET", `/messages/${messageId}/download-status`, null, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Contacts ─────────────────────────────────────────────────────────
@@ -774,10 +799,10 @@ program
       if (opts.book) body.book = opts.book;
       if (opts.limit) body.limit = parseInt(opts.limit);
       const data = await api("POST", "/contacts/search", body, getTimeout(g));
-      output(data, g.format, getOutputOpts(g));
+      output(data, getFormat(g), getOutputOpts(g));
     } else {
       const data = await api("GET", "/contacts", null, getTimeout(g));
-      output(data, g.format, getOutputOpts(g));
+      output(data, getFormat(g), getOutputOpts(g));
     }
   }));
 
@@ -794,7 +819,7 @@ program
     if (opts.book) body.book = opts.book;
     if (opts.limit) body.limit = parseInt(opts.limit);
     const data = await api("POST", "/contacts/search", body, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Contact ──────────────────────────────────────────────────────────
@@ -805,7 +830,7 @@ program
   .action(run(async (contactId) => {
     const g = program.opts();
     const data = await api("GET", `/contacts/${contactId}`, null, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Sync ─────────────────────────────────────────────────────────────
@@ -823,7 +848,7 @@ program
       body.folderId = folderId;
     }
     const data = await api("POST", "/sync", body, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Sync Status ──────────────────────────────────────────────────────
@@ -834,7 +859,7 @@ program
   .action(run(async (folderId) => {
     const g = program.opts();
     const data = await api("POST", "/sync/status", { folderId }, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Bulk Operations ─────────────────────────────────────────────────
@@ -860,7 +885,7 @@ bulk
       await api("POST", "/messages/update", { messageId: msg.id, read: true }, timeout);
       marked++;
     }
-    output({ success: true, marked }, g.format, getOutputOpts(g));
+    output({ success: true, marked }, getFormat(g), getOutputOpts(g));
   }));
 
 bulk
@@ -900,7 +925,7 @@ bulk
       }, timeout);
     }
 
-    output({ success: true, moved: toMove.length }, g.format, getOutputOpts(g));
+    output({ success: true, moved: toMove.length }, getFormat(g), getOutputOpts(g));
   }));
 
 bulk
@@ -913,7 +938,7 @@ bulk
   .option("-l, --limit <n>", "batch size", "100")
   .action(run(async (folderId, opts) => {
     const g = program.opts();
-    const fmt = g.format;
+    const fmt = getFormat(g);
     if (!opts.confirm) {
       outputError({ message: "Use --confirm for bulk delete", code: "INVALID_ARGS" }, fmt);
       return;
@@ -946,7 +971,7 @@ bulk
     if (opts.limit) body.limit = parseInt(opts.limit);
 
     const data = await api("POST", "/bulk/tag", body, timeout);
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 bulk
@@ -958,11 +983,11 @@ bulk
     const body = { folderId };
     if (opts.limit) body.limit = parseInt(opts.limit);
     const data = await api("POST", "/bulk/fetch", body, getTimeout(g));
-    output(data, g.format, getOutputOpts(g));
+    output(data, getFormat(g), getOutputOpts(g));
   }));
 
 // ─── Parse & Run ──────────────────────────────────────────────────────
 
 program.parseAsync(process.argv).catch(err => {
-  outputError(err, program.opts().format);
+  outputError(err, getFormat(program.opts()));
 });

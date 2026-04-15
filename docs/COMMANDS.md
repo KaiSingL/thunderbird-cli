@@ -6,11 +6,14 @@ All 38 commands in the `tb` CLI. For the quick tour, see the [main README](../RE
 
 ```bash
 tb [command] [options]
-  -f, --format <type>      # json (default) | compact | table
-  --fields <csv>           # comma-separated fields to include
-  --compact                # strip null values
+  -f, --format <type>      # json (default piped) | table (default TTY) | compact (alias for json)
+  --fields <preset>        # short | full | comma-separated fields
+  --pretty                 # pretty-print JSON (2-space indent)
+  --envelope               # wrap output in {ok, data} envelope
+  --verbose                # include null values and empty arrays
   --max-body <chars>       # truncate message bodies
   --timeout <ms>           # request timeout (default: 30000)
+  --utc                    # display dates in UTC
 ```
 
 ## Connection & Status
@@ -202,27 +205,59 @@ tb bulk fetch <folderId> [-l <n>]                                 # force IMAP d
 
 ## Output Format
 
-All commands output JSON wrapped in a standard envelope:
+**Default behavior (v2):**
+- **TTY (interactive):** table format with colors and summary lines
+- **Piped (non-TTY):** compact JSON, no envelope, nulls stripped
+- **Field selection:** `search`, `list`, and `recent` default to `short` fields (`id, author, subject, date, read, flagged, tags`)
 
 ```json
-// Success
-{ "ok": true, "data": { ... } }
+// Compact JSON (piped) — bare data, no envelope
+{"id":1,"author":"boss@co.com","subject":"Re: Q3 report","date":"2026-04-15T09:30","read":true,"flagged":false}
 
-// Error
-{ "ok": false, "error": "Message not found", "code": "NOT_FOUND" }
+// Table (TTY) — readable with summary
+5 messages (2 unread)
+┌──────────────┬──────────────────────────────────────────┐
+│ ID           │ Subject                                  │
+└──────────────┴──────────────────────────────────────────┘
+```
+
+**Error format** (always uses envelope):
+```json
+{"ok":false,"error":"Message not found","code":"NOT_FOUND"}
+```
+
+> **Note:** `--compact` is deprecated (now default behavior) but still accepted.
+
+### Restoring v1 behavior
+
+```bash
+tb search "invoice" --format json --pretty --envelope --verbose --fields full
+#  = old JSON with: pretty indent, {ok,data} envelope, nulls included, all fields
 ```
 
 ### Token Optimization
 
 ```bash
-# Field selection — only return what you need
-tb search "invoice" --fields id,from,subject,date
+# Short fields (default for search/list/recent)
+tb search "invoice" --fields short
 
-# Body truncation — limit body size
+# Specific fields only
+tb search "invoice" --fields id,subject,date
+
+# All fields (override default short)
+tb search "invoice" --fields full
+
+# Pretty-print JSON
+tb stats --pretty
+
+# Envelope format for programmatic parsing
+tb accounts --envelope
+
+# Include nulls and empty arrays
+tb read 123 --verbose
+
+# Body truncation
 tb read 123 --max-body 2000
-
-# Compact mode — strip nulls and whitespace
-tb stats --compact
 ```
 
 ## Environment Variables

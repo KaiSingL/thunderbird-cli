@@ -6,6 +6,13 @@ import { readFileSync, existsSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
 
+// ─── ANSI Styling Constants ──────────────────────────────────────────
+const HAS_COLOR = process.stdout.isTTY;
+const BOLD = HAS_COLOR ? "\x1b[1m" : "";
+const RESET = HAS_COLOR ? "\x1b[0m" : "";
+const GREEN = HAS_COLOR ? "\x1b[32m" : "";
+const RED = HAS_COLOR ? "\x1b[31m" : "";
+
 // Config file paths — check both locations
 const CONFIG_PATHS = [
   join(homedir(), ".config", "thunderbird-cli", "config.json"),
@@ -148,16 +155,48 @@ function truncateBody(data, maxChars) {
 
 // ─── Grid Table Formatting ─────────────────────────────────────────
 
+/**
+ * Strip ANSI escape codes from a string for visual length measurement.
+ */
+function stripAnsi(str) {
+  // eslint-disable-next-line no-control-regex
+  return String(str).replace(/\x1b\[[0-9;]*m/g, "");
+}
+
+/**
+ * Format a list of messages as a table with a summary line.
+ */
+function formatMessageListTable(messages) {
+  if (!messages || !messages.length) return "";
+  const unread = messages.filter(m => !m.read).length;
+  const summary = `${messages.length} message${messages.length !== 1 ? "s" : ""}${unread ? ` (${unread} unread)` : ""}`;
+  if (HAS_COLOR) {
+    process.stdout.write(`${BOLD}${summary}${RESET}\n\n`);
+  } else {
+    process.stdout.write(summary + "\n\n");
+  }
+  console.table(messages.map((m) => ({
+    id: m.id,
+    from: (m.author || "").slice(0, 30),
+    subject: (m.subject || "").slice(0, 50),
+    date: m.date,
+    read: m.read ? "✓" : "✗",
+    flagged: m.flagged ? "✓" : "✗",
+    folder: m.folder?.path,
+  })));
+}
+
 function formatGrid(rows, { labelMin = 10, valueMin = 20, padding = 1 } = {}) {
   if (!rows.length) return "";
 
   const termWidth = process.stdout.columns || 80;
   const borderAndSep = 3; // │ + padding on each side = 1 + 1 + 1
 
-  const maxLabel = Math.max(labelMin, ...rows.map((r) => r.label.length));
+  // Calculate max label width using visual length (strip ANSI codes for measurement)
+  const maxLabel = Math.max(labelMin, ...rows.map((r) => stripAnsi(r.label).length));
   const maxAvailableValue = termWidth - maxLabel - borderAndSep - (padding * 2);
   const targetValueWidth = Math.max(valueMin, ...rows.map((r) => {
-    return Math.max(...String(r.value).split("\n").map((l) => l.length));
+    return Math.max(...String(r.value).split("\n").map((l) => stripAnsi(l).length));
   }));
   const valueWidth = Math.min(targetValueWidth, maxAvailableValue);
 
@@ -165,10 +204,14 @@ function formatGrid(rows, { labelMin = 10, valueMin = 20, padding = 1 } = {}) {
     if (width <= 0) return [text];
     const lines = [];
     for (const raw of String(text).replace(/\r\n/g, "\n").replace(/\r/g, "").split("\n")) {
-      if (raw.length <= width) { lines.push(raw); continue; }
+      // Use visual length for wrapping (strip ANSI for measurement)
+      const visualRaw = stripAnsi(raw);
+      if (visualRaw.length <= width) { lines.push(raw); continue; }
       let line = "";
       for (const word of raw.split(/(\s+)/)) {
-        if (line.length + word.length > width && line.length > 0) {
+        const visualLine = stripAnsi(line);
+        const visualWord = stripAnsi(word);
+        if (visualLine.length + visualWord.length > width && visualLine.length > 0) {
           lines.push(line);
           line = word.trimStart();
         } else {
@@ -195,14 +238,16 @@ function formatGrid(rows, { labelMin = 10, valueMin = 20, padding = 1 } = {}) {
 
   function pad(text, width) {
     const s = String(text);
-    return " ".repeat(padding) + s + " ".repeat(Math.max(0, width - s.length - padding));
+    const visualLen = stripAnsi(s).length;
+    return " ".repeat(padding) + s + " ".repeat(Math.max(0, width - visualLen - padding));
   }
 
   const parts = [top];
   for (let i = 0; i < prepared.length; i++) {
     const row = prepared[i];
     for (let j = 0; j < row.lines.length; j++) {
-      const label = j === 0 ? row.label : "";
+      // Bold labels in the first line of each row
+      const label = j === 0 ? `${BOLD}${row.label}${RESET}` : "";
       parts.push("│" + pad(label, lw) + "│" + pad(row.lines[j], vw) + "│");
     }
     if (i < prepared.length - 1) parts.push(mid);
@@ -237,9 +282,9 @@ function formatMessageTable(msg) {
   }
   rows.push(
     { label: "Date", value: msg.date || "" },
-    { label: "Read", value: msg.read ? "✓" : "✗" },
-    { label: "Flagged", value: msg.flagged ? "✓" : "✗" },
-    { label: "Junk", value: msg.junk ? "✓" : "✗" },
+    { label: "Read", value: msg.read ? `${GREEN}✓${RESET}` : `${RED}✗${RESET}` },
+    { label: "Flagged", value: msg.flagged ? `${GREEN}✓${RESET}` : `${RED}✗${RESET}` },
+    { label: "Junk", value: msg.junk ? `${RED}✓${RESET}` : `${GREEN}✗${RESET}` },
   );
   if (msg.size) {
     rows.push({ label: "Size", value: humanSize(msg.size) });
@@ -306,46 +351,59 @@ function transformDates(data, utc = false) {
 // ─── Standard Output ───────────────────────────────────────────────
 
 /**
- * Output data in standard {ok, data} format
+ * Output data to stdout
  * @param {*} data - raw response data
  * @param {string} format - json|compact|table
- * @param {object} opts - {fields: string[], compact: bool, maxBody: number, raw: bool}
+ * @param {object} opts - {fields: string[], envelope: bool, verbose: bool, pretty: bool, maxBody: number, raw: bool, utc: bool}
  */
 export function output(data, format = "json", opts = {}) {
   if (opts.maxBody) data = truncateBody(data, opts.maxBody);
   if (opts.fields) data = filterFields(data, opts.fields);
 
-  // Wrap in standard {ok, data} format unless raw
+  // Compactify by default; skip only if --verbose
+  // (Run BEFORE envelope wrapping so that null/empty keys are stripped
+  // from inner data, preserving the envelope's `data` key.)
+  if (!opts.verbose) data = compactify(data);
+
+  // Envelope logic: errors always use envelope; success only if --envelope
   if (!opts.raw) {
     if (data && data.error) {
+      // Error responses always use envelope format
       data = { ok: false, error: data.error, code: data.code || "THUNDERBIRD_ERROR" };
-    } else {
+    } else if (opts.envelope) {
+      // Success with envelope: wrap in {ok, data}
       data = { ok: true, data };
     }
+    // else: output bare data, no envelope
   }
-
-  if (opts.compact) data = compactify(data);
   data = transformDates(data, opts.utc);
 
   switch (format) {
     case "compact":
-      process.stdout.write(JSON.stringify(data) + "\n");
+    case "json": {
+      const indent = opts.pretty ? 2 : undefined;
+      process.stdout.write(JSON.stringify(data, null, indent) + "\n");
       break;
+    }
     case "table": {
       const inner = data?.data || data;
+      if (Array.isArray(inner) && inner.length === 0) {
+        process.stdout.write("No results found.\n");
+        break;
+      }
+      if (inner?.messages && Array.isArray(inner.messages) && inner.messages.length === 0) {
+        process.stdout.write("No results found.\n");
+        break;
+      }
       if (Array.isArray(inner)) {
-        console.table(inner);
+        // Check if it looks like message objects for enhanced display
+        if (inner.length > 0 && inner[0] && inner[0].subject !== undefined) {
+          formatMessageListTable(inner);
+        } else {
+          console.table(inner);
+        }
       } else if (inner?.messages) {
-        console.table(
-          inner.messages.map((m) => ({
-            id: m.id,
-            from: m.author?.slice(0, 30),
-            subject: m.subject?.slice(0, 50),
-            date: m.date,
-            read: m.read ? "✓" : "✗",
-            folder: m.folder?.path,
-          }))
-        );
+        formatMessageListTable(inner.messages);
       } else if (inner?.subject && inner?.author) {
         process.stdout.write(formatMessageTable(inner) + "\n");
       } else {
@@ -371,7 +429,9 @@ export function outputError(err, format = "json") {
     error: err.message || String(err),
     code: err.code || "UNKNOWN",
   };
-  process.stderr.write(JSON.stringify(data, null, 2) + "\n");
+  // Use compact JSON when piped, pretty JSON when TTY
+  const indent = process.stderr.isTTY ? 2 : undefined;
+  process.stderr.write(JSON.stringify(data, null, indent) + "\n");
   process.exit(1);
 }
 

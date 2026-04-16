@@ -182,7 +182,7 @@ function formatMessageListTable(messages) {
     date: m.date,
     read: m.read ? "✓" : "✗",
     flagged: m.flagged ? "✓" : "✗",
-    folder: m.folder?.path,
+    folder: m.folder?.path || m.folder?.name || (typeof m.folder === "string" ? m.folder : "") || "",
   })));
 }
 
@@ -351,6 +351,37 @@ function transformDates(data, utc = false) {
 // ─── Standard Output ───────────────────────────────────────────────
 
 /**
+ * Format a value for display in a table cell.
+ * Handles arrays, objects, and primitives intelligently.
+ */
+function formatValue(v) {
+  if (v === null || v === undefined) return "";
+  if (typeof v !== "object") return String(v);
+  if (Array.isArray(v)) {
+    if (v.length === 0) return "";
+    // Array of primitives (strings, numbers)
+    if (typeof v[0] !== "object" || v[0] === null) return v.join(", ");
+    // Array of objects — summarize each
+    return v.map(item => {
+      if (item === null || item === undefined) return "";
+      if (typeof item !== "object") return String(item);
+      // Try to get a meaningful one-line summary
+      const name = item.name || item.path || item.subject || item.author || item.email || "";
+      const detail = item.path || item.type || item.role || item.contentType || item.size || "";
+      if (name && detail && name !== detail) return `${name} (${detail})`;
+      return name || detail || Object.entries(item).map(([k, val]) => `${k}: ${formatValue(val)}`).join(", ");
+    }).join("\n");
+  }
+  // Plain object — show key: value lines
+  const entries = Object.entries(v).filter(([, val]) => val !== null && val !== undefined);
+  if (entries.length === 0) return "";
+  return entries.map(([k, val]) => {
+    const formatted = formatValue(val);
+    return `${k}: ${formatted}`;
+  }).join("\n");
+}
+
+/**
  * Output data to stdout
  * @param {*} data - raw response data
  * @param {string} format - json|compact|table
@@ -386,6 +417,11 @@ export function output(data, format = "json", opts = {}) {
       break;
     }
     case "table": {
+      // If data is a string, just print it directly
+      if (typeof data === "string") {
+        process.stdout.write(data + "\n");
+        break;
+      }
       const inner = data?.data || data;
       if (Array.isArray(inner) && inner.length === 0) {
         process.stdout.write("No results found.\n");
@@ -394,6 +430,14 @@ export function output(data, format = "json", opts = {}) {
       if (inner?.messages && Array.isArray(inner.messages) && inner.messages.length === 0) {
         process.stdout.write("No results found.\n");
         break;
+      }
+      // Check for empty result objects (e.g., {total: 0, ...} without messages)
+      if (inner && typeof inner === "object" && !Array.isArray(inner) && !inner.messages && !inner.subject && !inner.author) {
+        const vals = Object.values(inner);
+        if (vals.length === 0 || vals.every(v => v === 0 || v === false || v === "" || (Array.isArray(v) && v.length === 0))) {
+          process.stdout.write("No results found.\n");
+          break;
+        }
       }
       if (Array.isArray(inner)) {
         // Check if it looks like message objects for enhanced display
@@ -409,7 +453,7 @@ export function output(data, format = "json", opts = {}) {
       } else {
         const rows = Object.entries(inner).map(([k, v]) => ({
           label: k,
-          value: typeof v === "object" ? JSON.stringify(v) : String(v ?? ""),
+          value: formatValue(v),
         }));
         process.stdout.write(formatGrid(rows) + "\n");
       }

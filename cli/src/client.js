@@ -451,10 +451,18 @@ export function output(data, format = "json", opts = {}) {
       } else if (inner?.subject && inner?.author) {
         process.stdout.write(formatMessageTable(inner) + "\n");
       } else {
-        const rows = Object.entries(inner).map(([k, v]) => ({
-          label: k,
-          value: formatValue(v),
-        }));
+        const rows = [];
+        for (const [k, v] of Object.entries(inner)) {
+          if (v && typeof v === "object" && !Array.isArray(v) &&
+              Object.values(v).every(val => val == null || typeof val !== "object")) {
+            // Flat object — promote each property as its own row
+            for (const [pk, pv] of Object.entries(v)) {
+              if (pv != null) rows.push({ label: pk, value: formatValue(pv) });
+            }
+          } else {
+            rows.push({ label: k, value: formatValue(v) });
+          }
+        }
         process.stdout.write(formatGrid(rows) + "\n");
       }
       break;

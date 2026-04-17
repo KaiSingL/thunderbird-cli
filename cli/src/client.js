@@ -231,7 +231,173 @@ function stripAnsi(str) {
 }
 
 /**
- * Format a list of messages as a table with a summary line.
+ * Truncate a string to fit within a given visual width, appending ellipsis.
+ */
+function truncateToWidth(str, maxWidth) {
+  const visual = stripAnsi(str);
+  if (visual.length <= maxWidth) return str;
+  if (maxWidth <= 1) return "…";
+  let cut = 0;
+  let visualLen = 0;
+  for (const char of visual) {
+    if (visualLen + 1 > maxWidth - 1) break;
+    visualLen++;
+    cut++;
+  }
+  return visual.slice(0, cut) + "…";
+}
+
+/**
+ * Parse an author string like "Name <email>" into {name, email}.
+ * Returns {name: "Name", email: "<email>"}.
+ */
+function parseAuthor(author) {
+  if (!author) return { name: "", email: "" };
+  const s = String(author);
+  const match = s.match(/^(.*?)\s*<([^>]*)>/);
+  if (match) {
+    const name = match[1].trim().replace(/^"|"$/g, "");
+    return { name: name || "", email: `<${match[2]}>` };
+  }
+  return { name: "", email: `<${s}>` };
+}
+
+/**
+ * Render an adaptive column table that fits within termWidth.
+ *
+ * columns: [{header, key, widthRule, truncate?, multiline?}]
+ *   - widthRule: "auto" | "flex" | {fixed: n} | {min: n, flex: true}
+ *   - truncate: boolean (default true)
+ *   - multiline: number (default 1) — how many lines this column spans per row
+ * rows: array of objects where keys match column `key`
+ * termWidth: total terminal width
+ *
+ * Each data row renders exactly 2 lines. Multiline columns show [line1, line2];
+ * single-line columns show value on line 1 and empty on line 2.
+ */
+function formatColumnTable(columns, rows, termWidth) {
+  const padding = 1;
+  const N = columns.length;
+  // Overhead: left border + right border + (N-1) separators + N*2 padding
+  const overhead = 2 + (N - 1) + N * 2;
+  const availableWidth = Math.max(0, termWidth - overhead);
+
+  // Phase 1: Calculate widths for non-flex columns
+  const widths = new Array(N).fill(0);
+  const isFlex = new Array(N).fill(false);
+  let fixedTotal = 0;
+
+  for (let i = 0; i < N; i++) {
+    const col = columns[i];
+    if (col.widthRule === "auto") {
+      let maxW = stripAnsi(col.header).length;
+      for (const row of rows) {
+        const val = row[col.key];
+        if (Array.isArray(val)) {
+          for (const line of val) {
+            maxW = Math.max(maxW, stripAnsi(String(line)).length);
+          }
+        } else {
+          maxW = Math.max(maxW, stripAnsi(String(val)).length);
+        }
+      }
+      widths[i] = maxW;
+      fixedTotal += maxW;
+    } else if (typeof col.widthRule === "object" && "fixed" in col.widthRule) {
+      widths[i] = col.widthRule.fixed;
+      fixedTotal += col.widthRule.fixed;
+    } else if (typeof col.widthRule === "object" && col.widthRule.flex) {
+      const min = col.widthRule.min || 5;
+      widths[i] = min;
+      isFlex[i] = true;
+      fixedTotal += min;
+    } else if (col.widthRule === "flex") {
+      widths[i] = 5;
+      isFlex[i] = true;
+      fixedTotal += 5;
+    }
+  }
+
+  // Phase 2: Distribute remaining space to flex columns
+  const remaining = availableWidth - fixedTotal;
+  if (remaining > 0 && isFlex.some(Boolean)) {
+    const flexIndices = isFlex.map((f, i) => f ? i : -1).filter(i => i >= 0);
+    const flexMinTotal = flexIndices.reduce((sum, i) => sum + widths[i], 0);
+    let distributed = 0;
+    for (let idx = 0; idx < flexIndices.length; idx++) {
+      const i = flexIndices[idx];
+      const share = idx === flexIndices.length - 1
+        ? remaining - distributed
+        : Math.round(remaining * (widths[i] / flexMinTotal));
+      widths[i] += share;
+      distributed += share;
+    }
+  }
+
+  // Phase 3: Build table
+  const colWidths = widths.map(w => w + padding * 2);
+
+  const top = "┌" + colWidths.map(w => "─".repeat(w)).join("┬") + "┐";
+  const sep = "├" + colWidths.map(w => "─".repeat(w)).join("┼") + "┤";
+  const bot = "└" + colWidths.map(w => "─".repeat(w)).join("┴") + "┘";
+
+  function pad(text, width) {
+    const s = String(text);
+    const visualLen = stripAnsi(s).length;
+    return " ".repeat(padding) + s + " ".repeat(Math.max(0, width - visualLen - padding));
+  }
+
+  const linesPerRow = 2;
+
+  // Build cell content for each row: [row][col][line]
+  const cells = rows.map(row => {
+    return columns.map((col, colIdx) => {
+      const val = row[col.key];
+      const shouldTruncate = col.truncate !== false;
+      const isMultiline = col.multiline === 2;
+
+      const lines = [];
+      if (isMultiline && Array.isArray(val)) {
+        lines.push(shouldTruncate ? truncateToWidth(String(val[0] || ""), widths[colIdx]) : String(val[0] || ""));
+        lines.push(shouldTruncate ? truncateToWidth(String(val[1] || ""), widths[colIdx]) : String(val[1] || ""));
+      } else {
+        const text = shouldTruncate ? truncateToWidth(String(val || ""), widths[colIdx]) : String(val || "");
+        lines.push(text);
+        lines.push(""); // empty second line
+      }
+      return lines;
+    });
+  });
+
+  const parts = [top];
+
+  // Header row (1 line)
+  const headerLine = "│" + columns.map((col, i) => {
+    const h = HAS_COLOR ? `${BOLD}${col.header}${RESET}` : col.header;
+    return pad(h, colWidths[i]);
+  }).join("│") + "│";
+  parts.push(headerLine);
+  parts.push(sep);
+
+  // Data rows (2 lines each)
+  for (let r = 0; r < cells.length; r++) {
+    for (let line = 0; line < linesPerRow; line++) {
+      const rowLine = "│" + cells[r].map((cellLines, colIdx) => {
+        return pad(cellLines[line] || "", colWidths[colIdx]);
+      }).join("│") + "│";
+      parts.push(rowLine);
+    }
+    if (r < cells.length - 1) {
+      parts.push(sep);
+    }
+  }
+
+  parts.push(bot);
+  return parts.join("\n");
+}
+
+/**
+ * Format a list of messages as a 2-line adaptive column table.
  */
 function formatMessageListTable(messages) {
   if (!messages || !messages.length) return "";
@@ -242,15 +408,43 @@ function formatMessageListTable(messages) {
   } else {
     process.stdout.write(summary + "\n\n");
   }
-  console.table(messages.map((m) => ({
-    id: m.id,
-    from: (m.author || "").slice(0, 30),
-    subject: (m.subject || "").slice(0, 50),
-    date: m.date,
-    read: m.read ? "✓" : "✗",
-    flagged: m.flagged ? "✓" : "✗",
-    folder: m.folder?.path || m.folder?.name || (typeof m.folder === "string" ? m.folder : "") || "",
-  })));
+
+  // Check which columns have data
+  const hasFolder = messages.some(m => m.folder?.path || m.folder?.name || (typeof m.folder === "string" && m.folder));
+
+  // Date formatting: replace T with space
+  const formatDateShort = (d) => d ? String(d).replace("T", " ") : "";
+
+  // Parse author into name + email
+  const rows = messages.map(m => {
+    const { name, email } = parseAuthor(m.author);
+    const folder = m.folder?.path || m.folder?.name || (typeof m.folder === "string" ? m.folder : "") || "";
+    return {
+      id: String(m.id),
+      from: [name || email.slice(1, -1) || "", name ? email : ""],
+      subject: m.subject || "",
+      date: formatDateShort(m.date),
+      read: m.read ? "◉" : "○",
+      flagged: m.flagged ? "⚑" : "○",
+      folder: folder,
+    };
+  });
+
+  const columns = [
+    { header: "#", key: "id", widthRule: "auto", truncate: false },
+    { header: "from", key: "from", widthRule: { min: 8, flex: true }, truncate: true, multiline: 2 },
+    { header: "subj", key: "subject", widthRule: { min: 10, flex: true }, truncate: true },
+    { header: "date", key: "date", widthRule: "auto", truncate: false },
+    { header: "◉", key: "read", widthRule: { fixed: 1 }, truncate: false },
+    { header: "⚑", key: "flagged", widthRule: { fixed: 1 }, truncate: false },
+  ];
+  if (hasFolder) {
+    columns.push({ header: "🗀", key: "folder", widthRule: { min: 5, flex: true }, truncate: true });
+  }
+
+  const termWidth = process.stdout.columns || 80;
+  const table = formatColumnTable(columns, rows, termWidth);
+  process.stdout.write(table + "\n");
 }
 
 function formatGrid(rows, { labelMin = 10, valueMin = 20, padding = 1 } = {}) {

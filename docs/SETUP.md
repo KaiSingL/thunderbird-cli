@@ -155,14 +155,15 @@ Environment variables override config file values:
 ## Troubleshooting
 
 ### "Bridge unreachable"
-- Is the bridge running? Check: `curl http://127.0.0.1:7700/bridge/status`
+- The CLI and MCP server auto-start the bridge — this error means auto-start failed after ~25s
+- Try starting manually to see errors: `node bridge/bridge.js`
+- Check: `curl http://127.0.0.1:7700/bridge/status`
 - In Docker, use `host.docker.internal` instead of `127.0.0.1`
 
 ### "Extension not connected"
 - Is Thunderbird running?
 - Is the extension loaded? Check `about:debugging` in Thunderbird
 - Look at Thunderbird error console (Ctrl+Shift+J / Cmd+Shift+J) for WebSocket errors
-- Bridge must be running BEFORE loading the extension
 - The extension auto-reconnects every 3 seconds
 
 ### "Request timed out"

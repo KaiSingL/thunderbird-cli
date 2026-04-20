@@ -37,7 +37,7 @@ npm install
 #    Open Thunderbird → Add-ons → ⚙ → Install Add-on From File…
 #    Pick: dist/releases/thunderbird_ai_bridge-2.0.0-tb.xpi
 
-# 3. Start the bridge daemon (keep running)
+# 3. Start the bridge daemon (optional — the CLI auto-starts it)
 npm run bridge
 
 # 4. Try it

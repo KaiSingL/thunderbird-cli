@@ -28,21 +28,35 @@ Tested at scale: **22 accounts, 249,000+ messages, 86,000+ unread** — all mana
 ## Quick Start
 
 ```bash
-# 1. Clone and install
+# 1. Clone and run the setup script
 git clone https://github.com/vitalio-sh/thunderbird-cli
 cd thunderbird-cli
-npm install
 
-# 2. Install the signed Thunderbird extension
-#    Open Thunderbird → Add-ons → ⚙ → Install Add-on From File…
-#    Pick: dist/releases/thunderbird_ai_bridge-2.0.0-tb.xpi
+# macOS / Linux:
+./setup.sh
 
-# 3. Start the bridge daemon (optional — the CLI auto-starts it)
-npm run bridge
+# Windows (PowerShell):
+.\setup.ps1
+```
 
-# 4. Try it
-npm run tb -- health
-npm run tb -- stats
+The setup script will install dependencies, set up the `tb` command globally, and print next steps (including how to install the Thunderbird extension).
+
+**Manual alternative** (if you prefer to run each step yourself):
+
+```bash
+npm install                    # install all workspace dependencies
+cd cli && npm link && cd ..    # make 'tb' available globally
+```
+
+Then install the signed Thunderbird extension:
+1. Open Thunderbird → **Add-ons and Themes**
+2. Click ⚙ → **Install Add-on From File…**
+3. Select `dist/releases/thunderbird_ai_bridge-2.0.0-tb.xpi`
+
+```bash
+# Verify everything works
+tb health
+tb stats
 ```
 
 Full setup guide (including background service, Docker, troubleshooting): **[docs/SETUP.md](docs/SETUP.md)**

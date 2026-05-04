@@ -6,7 +6,9 @@ This directory contains **ATN-signed** Thunderbird extension builds. These are t
 
 | File | Version | Signed by | Date |
 |---|---|---|---|
-| `thunderbird_ai_bridge-2.0.0-tb.xpi` | 2.0.0 | addons.thunderbird.net | 2026-04-08 |
+| *(none yet)* | — | — | — |
+
+> **No signed release available yet.** The extension has been updated significantly and the previous signed build (`2.0.0`) is incompatible with the current CLI. Follow the "How to release a new version" steps below to create a new signed build. In the meantime, use the unsigned build from `npm run build:xpi` for local testing.
 
 ## Why these are in git
 
@@ -16,7 +18,7 @@ ATN-signed XPIs are tracked in git (not gitignored like `dist/thunderbird-cli-*.
 2. Mozilla's signing is **out-of-band** (hash-registry based), so the file itself is byte-identical to the uploaded source but ATN holds the trust record
 3. Making these available on `main` branch lets users install even before GitHub Releases are set up
 
-## How to install
+## How to install (once a signed release is available)
 
 1. Download the latest `.xpi` from this directory (or from GitHub Releases)
 2. Open Thunderbird → **Add-ons and Themes**

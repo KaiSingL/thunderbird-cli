@@ -141,6 +141,66 @@ program
     output(data, getFormat(g), getOutputOpts(g));
   }));
 
+// ─── Extension Reload ─────────────────────────────────────────────────
+
+program
+  .command("extension-reload")
+  .description("Reload the Thunderbird extension")
+  .option("--timeout <ms>", "max wait for reconnection in ms", "30000")
+  .option("--no-wait", "send reload without waiting for reconnection")
+  .action(run(async (opts) => {
+    const g = program.opts();
+    const fmt = getFormat(g);
+    const outOpts = getOutputOpts(g);
+    const reloadTimeout = parseInt(opts.timeout);
+
+    // Step 1: Send reload command
+    const reloadResult = await api("POST", "/extension/reload", {}, reloadTimeout);
+
+    if (!opts.wait) {
+      output(reloadResult, fmt, outOpts);
+      return;
+    }
+
+    // Step 2: Wait for extension-ready beacon via long-poll
+    // 1s buffer guards against clock skew between CLI and bridge processes
+    const since = Date.now() - 1000;
+    try {
+      const eventResp = await api(
+        "GET",
+        `/bridge/events?wait=extension-ready&since=${since}&timeout=${reloadTimeout}`,
+        null,
+        reloadTimeout + 5000
+      );
+      output({
+        ...reloadResult,
+        reconnected: true,
+        readyAt: eventResp.event?.receivedAt,
+      }, fmt, outOpts);
+    } catch (err) {
+      if (err.code === "EVENT_TIMEOUT" || err.code === "TIMEOUT") {
+        // Fallback: check if extension reconnected without sending beacon
+        try {
+          const status = await api("GET", "/bridge/status", null, 5000);
+          if (status.extension === "connected") {
+            output({
+              ...reloadResult,
+              reconnected: "likely",
+              warning: "Beacon not received, but extension is connected",
+            }, fmt, outOpts);
+            return;
+          }
+        } catch {}
+        outputError({
+          message: `Extension did not reconnect within ${reloadTimeout}ms`,
+          code: "RECONNECT_TIMEOUT",
+        }, fmt);
+      } else {
+        throw err;
+      }
+    }
+  }));
+
 // ─── Accounts ─────────────────────────────────────────────────────────
 
 program

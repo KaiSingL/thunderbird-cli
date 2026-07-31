@@ -26,6 +26,7 @@
 import { createServer } from "http";
 import { WebSocketServer } from "ws";
 import { randomUUID } from "crypto";
+import { EventEmitter } from "events";
 import { pathToFileURL } from "url";
 
 // ─── Helper: resolve CLI arg value ────────────────────────────────
@@ -49,6 +50,12 @@ export async function startBridge(opts = {}) {
   let extensionSocket = null;
   const pending = new Map(); // id → { resolve, reject, timer }
 
+  // Event system: unsolicited push messages from extension
+  const eventEmitter = new EventEmitter();
+  eventEmitter.setMaxListeners(50);
+  const recentEvents = [];
+  const MAX_RECENT_EVENTS = 100;
+
   // ─── WebSocket Server (for extension) ───────────────────────────────
 
   const wss = new WebSocketServer({ host: HOST, port: WS_PORT });
@@ -60,15 +67,32 @@ export async function startBridge(opts = {}) {
     ws.on("message", (data) => {
       try {
         const msg = JSON.parse(data.toString());
-        const p = pending.get(msg.id);
-        if (p) {
-          pending.delete(msg.id);
-          clearTimeout(p.timer);
-          if (msg.error) {
-            p.reject(msg.error);
-          } else {
-            p.resolve(msg.result);
+
+        // Response to a pending request (has matching id)
+        if (msg.id !== undefined) {
+          const p = pending.get(msg.id);
+          if (p) {
+            pending.delete(msg.id);
+            clearTimeout(p.timer);
+            if (msg.error) {
+              p.reject(msg.error);
+            } else {
+              p.resolve(msg.result);
+            }
           }
+          return;
+        }
+
+        // Unsolicited event from extension
+        if (msg.type === "event") {
+          const event = {
+            name: msg.name,
+            data: msg.data || {},
+            receivedAt: Date.now(),
+          };
+          recentEvents.push(event);
+          if (recentEvents.length > MAX_RECENT_EVENTS) recentEvents.shift();
+          eventEmitter.emit("event", event);
         }
       } catch (e) {
         console.error("[bridge] Bad message from extension:", e.message);
@@ -136,6 +160,62 @@ export async function startBridge(opts = {}) {
       };
       res.writeHead(200);
       res.end(JSON.stringify(status));
+      return;
+    }
+
+    // Events endpoint (long-poll for extension-pushed events)
+    if (req.url.startsWith("/bridge/events")) {
+      const url = new URL(req.url, `http://${HOST}:${HTTP_PORT}`);
+      const waitName = url.searchParams.get("wait");
+      const since = parseInt(url.searchParams.get("since") || "0");
+      const eventTimeoutMs = Math.min(
+        parseInt(url.searchParams.get("timeout") || "30000"),
+        120000
+      );
+
+      // No wait param — return all recent events since timestamp
+      if (!waitName) {
+        res.writeHead(200);
+        res.end(JSON.stringify({
+          events: recentEvents.filter((e) => e.receivedAt >= since),
+        }));
+        return;
+      }
+
+      // Check buffer first (event may have already arrived)
+      const found = recentEvents.find(
+        (e) => e.name === waitName && e.receivedAt >= since
+      );
+      if (found) {
+        res.writeHead(200);
+        res.end(JSON.stringify({ event: found }));
+        return;
+      }
+
+      // Long-poll: wait for matching event
+      let resolved = false;
+      const onEvent = (event) => {
+        if (resolved) return;
+        if (event.name === waitName && event.receivedAt >= since) {
+          resolved = true;
+          cleanup();
+          res.writeHead(200);
+          res.end(JSON.stringify({ event }));
+        }
+      };
+      const timer = setTimeout(() => {
+        if (resolved) return;
+        resolved = true;
+        cleanup();
+        res.writeHead(408);
+        res.end(JSON.stringify({ error: "Event timeout", code: "EVENT_TIMEOUT" }));
+      }, eventTimeoutMs);
+      function cleanup() {
+        clearTimeout(timer);
+        eventEmitter.off("event", onEvent);
+      }
+      eventEmitter.on("event", onEvent);
+      req.on("close", cleanup);
       return;
     }
 

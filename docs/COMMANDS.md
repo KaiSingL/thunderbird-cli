@@ -1,6 +1,6 @@
 # CLI Command Reference
 
-All 39 commands in the `tb` CLI. For the quick tour, see the [main README](../README.md). For AI-agent-focused usage, see [CLAUDE.md](CLAUDE.md).
+All 40 commands in the `tb` CLI. For the quick tour, see the [main README](../README.md). For AI-agent-focused usage, see [CLAUDE.md](CLAUDE.md).
 
 ## Global Options
 
@@ -21,6 +21,9 @@ tb [command] [options]
 ```bash
 tb health                  # check bridge + extension status
 tb bridge-status           # bridge-only status (works without extension)
+tb extension-reload        # reload the Thunderbird extension (waits for reconnection)
+tb extension-reload --no-wait     # fire-and-forget (don't wait for reconnect)
+tb extension-reload --timeout 60000  # custom reconnect timeout (ms)
 ```
 
 ## Accounts & Identities
@@ -300,3 +303,5 @@ Config file: `~/.config/thunderbird-cli/config.json`
 | `NOT_FOUND` | Message/folder/account not found |
 | `INVALID_ARGS` | Bad arguments or missing `--confirm` |
 | `THUNDERBIRD_ERROR` | Error from Thunderbird messenger API |
+| `EVENT_TIMEOUT` | Bridge event long-poll timed out |
+| `RECONNECT_TIMEOUT` | Extension did not reconnect after reload |

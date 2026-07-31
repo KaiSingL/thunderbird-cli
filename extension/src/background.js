@@ -104,6 +104,16 @@ function connect() {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
     }
+    // Send startup beacon so CLI can detect reconnection after reload
+    try {
+      ws.send(JSON.stringify({
+        type: "event",
+        name: "extension-ready",
+        data: { version: "2.0.0" },
+      }));
+    } catch (e) {
+      console.log("[tb-ai] Failed to send startup beacon:", e.message);
+    }
     updateBrowserAction("connected");
   };
 
@@ -965,6 +975,19 @@ async function handleRequest({ method, path, body }) {
       try { await messenger.messages.getRaw(msg.id); fetched++; } catch {}
     }
     return { success: true, fetched, total: result.messages.length };
+  }
+
+  // ─── Extension Management ───────────────────────────────────────
+
+  if (path === "/extension/reload" && method === "POST") {
+    if (typeof browser.runtime.reload !== "function") {
+      return { error: "runtime.reload() not available in this Thunderbird version" };
+    }
+    // Respond first, then reload after delay so the WebSocket response is delivered
+    setTimeout(() => {
+      browser.runtime.reload();
+    }, 500);
+    return { ok: true, reloading: true, message: "Extension reloading" };
   }
 
   // ─── Not found ─────────────────────────────────────────────────

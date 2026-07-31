@@ -646,6 +646,20 @@ Bridge → CLI (HTTP):  200 OK  {...}
 
 Timeout: 30 seconds. Configurable via `--timeout <ms>` flag on CLI.
 
+**Event messages** (extension → bridge, unsolicited):
+
+```
+Extension → Bridge (WS): {"type":"event", "name":"extension-ready", "data":{}}
+```
+
+The bridge stores events in a ring buffer (max 100) and exposes them via:
+- `GET /bridge/events` — return all buffered events
+- `GET /bridge/events?wait=<name>&since=<ts>&timeout=<ms>` — long-poll until matching event arrives (or 408 timeout)
+
+Events use `type: "event"` and MUST NOT include an `id` field. Responses use `id` and MUST NOT include `type: "event"`. This keeps the two message types disjoint.
+
+The extension sends an `extension-ready` beacon on every WebSocket connect. The `tb extension-reload` command uses this to detect successful reconnection after reload.
+
 ### Bridge Auto-Start
 
 Both the CLI and MCP server automatically start the bridge daemon if it's not already running (`ensureBridge()`):
@@ -759,7 +773,7 @@ thunderbird-cli/
 }
 ```
 
-Note: Extension development cannot happen in Docker. Edit `extension/src/background.js` on host, reload in Thunderbird via about:debugging → Reload.
+Note: Extension development cannot happen in Docker. Edit `extension/src/background.js` on host, then reload via `tb extension-reload` (CLI) or about:debugging → Reload.
 
 ### Testing Strategy
 

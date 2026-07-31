@@ -10,21 +10,21 @@
 
 ## Why
 
-IMAP libraries force you to manage credentials, OAuth flows, and sync state — dangerous for automation. **Thunderbird already solves all of that.** This CLI exposes Thunderbird's capabilities as 39 simple commands — equally usable from a shell prompt or by an AI agent.
+IMAP libraries force you to manage credentials, OAuth flows, and sync state — dangerous for automation. **Thunderbird already solves all of that.** This CLI exposes Thunderbird's capabilities as 40 simple commands — equally usable from a shell prompt or by an AI agent.
 
 Tested at scale: **22 accounts, 249,000+ messages, 86,000+ unread** — all managed live through a single CLI.
 
 ## Features
 
 - 🔐 **Zero credential exposure** — all IMAP/SMTP stays in Thunderbird
-- 📨 **39 CLI commands** — read, search, compose, reply, edit drafts, bulk ops, folder CRUD, attachments
+- 📨 **40 CLI commands** — read, search, compose, reply, edit drafts, bulk ops, folder CRUD, attachments, extension reload
 - 🤖 **AI-agent friendly** — works with any AI agent via server or shell
 - 🛡️ **Safe by default** — compose/reply/forward save as drafts; delete/archive mark messages read; permanent delete requires `--confirm`
 - 🎯 **Token-optimized** — `--fields` selection, `--compact` mode, `--max-body` truncation
 - ⚡ **Fast on large folders** — server-side sort (TB 148+), indexed `--unread`/`--flagged` filtering, `--subject`/`--from` search; 50k-message folders respond in <2s
 - 🏠 **Localhost-only** — no cloud, no telemetry, nothing leaves your machine
 - ✅ **Thunderbird 128+** — signed and approved on addons.thunderbird.net
-- 🧪 **85 tests** — 49 CLI/bridge + 36 integration tests
+- 🧪 **90 tests** — 54 CLI/bridge + 36 integration tests
 
 ## Quick Start
 
@@ -92,6 +92,9 @@ tb attachment-download 11 1.2 --output invoice.pdf
 # Bulk archive old newsletters
 tb bulk move "account1://INBOX" "account1://Archive" \
   --from "newsletter@" --older-than 30
+
+# Reload the extension after editing code (waits for reconnection)
+tb extension-reload
 ```
 
 Full command reference: **[docs/COMMANDS.md](docs/COMMANDS.md)**
@@ -110,9 +113,9 @@ Host (macOS / Linux / Windows):              │
 
 | Component | Role |
 |---|---|
-| **Extension** (`extension/`) | Thunderbird WebExtension. Calls `messenger.*` APIs. 44 route handlers. |
-| **Bridge** (`bridge/`) | Stateless HTTP↔WebSocket proxy daemon. No business logic. |
-| **CLI** (`cli/`) | `tb` command — 39 commands. Thin HTTP client. JSON output. |
+| **Extension** (`extension/`) | Thunderbird WebExtension. Calls `messenger.*` APIs. 45 route handlers. |
+| **Bridge** (`bridge/`) | HTTP↔WebSocket proxy daemon. Request forwarding + event system for push messages. |
+| **CLI** (`cli/`) | `tb` command — 40 commands. Thin HTTP client. JSON output. |
 | **Server** (`mcp/`) | Optional server for AI agents — 13 curated tools. |
 
 Thunderbird is the source of truth. The CLI never caches or stores email data.
@@ -146,7 +149,7 @@ Full guide: **[mcp/README.md](mcp/README.md)**
 | Doc | What's inside |
 |---|---|
 | [docs/SETUP.md](docs/SETUP.md) | Installation, background service, Docker, troubleshooting |
-| [docs/COMMANDS.md](docs/COMMANDS.md) | Full reference for all 39 CLI commands |
+| [docs/COMMANDS.md](docs/COMMANDS.md) | Full reference for all 40 CLI commands |
 | [docs/CLAUDE.md](docs/CLAUDE.md) | AI-agent-focused quick reference + security rules |
 | [mcp/README.md](mcp/README.md) | AI agent integration guide |
 | [SPEC.md](SPEC.md) | Full technical specification |
@@ -156,7 +159,7 @@ Full guide: **[mcp/README.md](mcp/README.md)**
 
 ## Contributing
 
-Contributions welcome. Please open an issue first to discuss non-trivial changes. See [CONTRIBUTING.md](CONTRIBUTING.md) for local dev setup and the 85-test suite.
+Contributions welcome. Please open an issue first to discuss non-trivial changes. See [CONTRIBUTING.md](CONTRIBUTING.md) for local dev setup and the 90-test suite.
 
 ## License
 

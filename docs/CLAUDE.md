@@ -130,6 +130,7 @@ tb read 123 --max-body 2000                  # truncate body
 - **v1 behavior** — `--format json --pretty --envelope --verbose --fields full`
 - **`--compact` deprecated** — now default behavior, still accepted as a flag
 - **`--utc`** — display dates in UTC instead of local timezone
+- **Performance on large folders** — `tb list` uses server-side sort (TB 148+); `tb search` with `--subject`/`--from` is fast. General full-text search (`tb search "word"`) scans message bodies and is slow on folders with 10k+ messages — always add `--since 7d` or `--folder` to narrow scope
 - All email credentials stay in Thunderbird — nothing leaves the machine
 
 ## Email Security Rules

@@ -21,6 +21,7 @@ Tested at scale: **22 accounts, 249,000+ messages, 86,000+ unread** — all mana
 - 🤖 **AI-agent friendly** — works with any AI agent via server or shell
 - 🛡️ **Safe by default** — compose/reply/forward save as drafts; delete/archive mark messages read; permanent delete requires `--confirm`
 - 🎯 **Token-optimized** — `--fields` selection, `--compact` mode, `--max-body` truncation
+- ⚡ **Fast on large folders** — server-side sort (TB 148+), indexed `--unread`/`--flagged` filtering, `--subject`/`--from` search; 50k-message folders respond in <2s
 - 🏠 **Localhost-only** — no cloud, no telemetry, nothing leaves your machine
 - ✅ **Thunderbird 128+** — signed and approved on addons.thunderbird.net
 - 🧪 **85 tests** — 49 CLI/bridge + 36 integration tests

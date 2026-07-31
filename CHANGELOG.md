@@ -17,6 +17,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`tb delete` (to trash) and `tb archive` now mark messages read by default** before refiling, preventing unread clutter in Trash/Archive. Use `--keep-unread` to preserve old behavior.
 - After `tb edit` saves a new draft, the original is intentionally **left in Drafts** (`originalDeleted: false`, `duplicated: true/false`); verify the new draft with `tb read <messageId>`, then clean up the original via `tb delete <previousMessageId>` (archive+read) or `tb delete <previousMessageId> --permanent --confirm` (permanent).
 
+### Fixed
+- **`tb list` on large folders** — server-side sort via `messages.list({ sortType, sortOrder })` (TB 148+); was fetching all pages to sort in JS (timeout on 50k messages → 1.3s)
+- **`tb list --unread` / `--flagged`** — now uses `messages.query({ unread: true })` for server-side filtering (was iterating all pages client-side: 20s → 0.5s on 50k messages)
+- **`tb search` general query** — replaced 3-parallel-query OR (body+subject+author) with single `fullText` query; ~33% faster and far less resource-intensive
+- **Search latency** — reduced `autoPaginationTimeout` from 1000ms default to 200ms on all `messages.query()` calls, cutting ~800ms per low-result query
+- **`tb list` default sort** — now defaults to date-descending (was unsorted ascending)
+
 ## [1.0.1] — 2026-04-08
 
 ### Fixed

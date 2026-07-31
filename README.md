@@ -10,7 +10,7 @@
 
 ## Why
 
-IMAP libraries force you to manage credentials, OAuth flows, and sync state — dangerous for automation. **Thunderbird already solves all of that.** This CLI exposes Thunderbird's capabilities as 38 simple commands — equally usable from a shell prompt or by an AI agent.
+IMAP libraries force you to manage credentials, OAuth flows, and sync state — dangerous for automation. **Thunderbird already solves all of that.** This CLI exposes Thunderbird's capabilities as 39 simple commands — equally usable from a shell prompt or by an AI agent.
 
 Tested at scale: **22 accounts, 249,000+ messages, 86,000+ unread** — all managed live through a single CLI.
 
@@ -19,11 +19,11 @@ Tested at scale: **22 accounts, 249,000+ messages, 86,000+ unread** — all mana
 - 🔐 **Zero credential exposure** — all IMAP/SMTP stays in Thunderbird
 - 📨 **39 CLI commands** — read, search, compose, reply, edit drafts, bulk ops, folder CRUD, attachments
 - 🤖 **AI-agent friendly** — works with any AI agent via server or shell
-- 🛡️ **Safe by default** — compose/reply/forward save as drafts; permanent delete requires `--confirm`
+- 🛡️ **Safe by default** — compose/reply/forward save as drafts; delete/archive mark messages read; permanent delete requires `--confirm`
 - 🎯 **Token-optimized** — `--fields` selection, `--compact` mode, `--max-body` truncation
 - 🏠 **Localhost-only** — no cloud, no telemetry, nothing leaves your machine
 - ✅ **Thunderbird 128+** — signed and approved on addons.thunderbird.net
-- 🧪 **80 tests** — 46 CLI/bridge + 34 integration tests
+- 🧪 **85 tests** — 49 CLI/bridge + 36 integration tests
 
 ## Quick Start
 
@@ -76,8 +76,14 @@ tb read 89900 --max-body 500
 # Reply as draft (never auto-sends)
 tb reply 89900 --body "Thanks, I'll review tomorrow"
 
-# Edit an existing draft (messageId may change after save)
+# Edit an existing draft (saves as a NEW draft; original is left in Drafts)
 tb edit 12001 --body "Revised body — please review"
+tb read 12003                                   # verify the edited draft
+tb delete 12001                                 # cleanup original (or --permanent --confirm)
+
+# Delete/archive (marked read by default; --keep-unread to leave unread)
+tb delete 12001
+tb archive 12005 --keep-unread
 
 # Download a PDF attachment
 tb attachment-download 11 1.2 --output invoice.pdf
@@ -149,7 +155,7 @@ Full guide: **[mcp/README.md](mcp/README.md)**
 
 ## Contributing
 
-Contributions welcome. Please open an issue first to discuss non-trivial changes. See [CONTRIBUTING.md](CONTRIBUTING.md) for local dev setup and the 80-test suite.
+Contributions welcome. Please open an issue first to discuss non-trivial changes. See [CONTRIBUTING.md](CONTRIBUTING.md) for local dev setup and the 85-test suite.
 
 ## License
 

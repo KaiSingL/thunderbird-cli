@@ -393,12 +393,18 @@ async function handleRequest({ method, path, body }) {
   // ─── Archive ────────────────────────────────────────────────────
 
   if (path === "/messages/archive" && method === "POST") {
-    const { messageIds } = body || {};
+    const { messageIds, keepUnread = false } = body || {};
+    if (!keepUnread) {
+      for (const id of messageIds) {
+        try { await messenger.messages.update(id, { read: true }); }
+        catch { /* message may already be gone */ }
+      }
+    }
     await messenger.messages.archive(messageIds);
     return { success: true, archived: messageIds.length };
   }
 
-  // ─── Move ───────────────────────────────────────────────────────
+  // ─── Move ─────────────────────────────────────────────────────────
 
   if (path === "/messages/move" && method === "POST") {
     const { messageIds, destinationFolderId } = body;
@@ -419,7 +425,14 @@ async function handleRequest({ method, path, body }) {
   // ─── Delete ─────────────────────────────────────────────────────
 
   if (path === "/messages/delete" && method === "POST") {
-    const { messageIds, permanent = false } = body;
+    const { messageIds, permanent = false, keepUnread = false } = body;
+    // Only mark read when moving to trash (not permanent): the message survives in trash and would otherwise bloat the unread count.
+    if (!permanent && !keepUnread) {
+      for (const id of messageIds) {
+        try { await messenger.messages.update(id, { read: true }); }
+        catch { /* message may already be gone */ }
+      }
+    }
     await messenger.messages.delete(messageIds, permanent);
     return { success: true, deleted: messageIds.length };
   }
@@ -697,13 +710,17 @@ async function handleRequest({ method, path, body }) {
       if (priority !== undefined) details.priority = priority;
 
       if (msgBody !== undefined) {
-        // Compose format of an open window cannot be changed; set the matching body field.
+        // Compose format of an open window cannot be changed. An HTML window
+        // ignores plainTextBody (and vice versa), so set the matching field:
+        //  - plain-text window  -> plainTextBody
+        //  - HTML window + --html -> body (raw HTML, as given)
+        //  - HTML window + plain  -> body (converted: escaped + <br> for newlines)
         if (current.isPlainText) {
           details.plainTextBody = msgBody;
         } else if (isHTML) {
           details.body = msgBody;
         } else {
-          details.plainTextBody = msgBody;
+          details.body = plainTextToHtml(msgBody);
         }
       }
 
@@ -734,26 +751,21 @@ async function handleRequest({ method, path, body }) {
       await messenger.tabs.remove(tab.id);
       tab = null;
 
-      // beginNew() + saveMessage() creates a *new* draft and leaves the original.
-      // If a distinct draft was saved and the original still exists, move the
-      // original to Trash (recoverable). Safe no-op if TB replaced in place.
-      let originalDeleted = false;
-      if (savedId !== messageId) {
-        let originalGone = false;
-        try { const stillThere = await messenger.messages.get(messageId); originalGone = !stillThere; }
-        catch { originalGone = true; }
-        if (!originalGone) {
-          try { await messenger.messages.delete([messageId], false); originalDeleted = true; }
-          catch { /* leave original; user can clean up */ }
-        }
-      }
+      // beginNew() + saveMessage() creates a *new* draft in Drafts and leaves
+      // the original. We intentionally do NOT auto-delete: the caller should
+      // verify the new draft (tb read <messageId>) and then explicitly delete
+      // the original (tb delete <previousMessageId> --permanent --confirm).
+      // `duplicated` tells the caller whether a distinct draft was created
+      // (safe to delete previousMessageId) vs. TB replaced in place (do not).
+      const duplicated = savedId !== messageId;
 
       return {
         success: true,
         action: "draft_saved",
         messageId: savedId,
         previousMessageId: messageId,
-        originalDeleted,
+        originalDeleted: false,
+        duplicated,
       };
     } finally {
       if (tab) {
@@ -1047,4 +1059,16 @@ function filterBulkMessages(messages, filters) {
 function priorityToValue(priority) {
   const map = { highest: "1", high: "2", normal: "3", low: "4", lowest: "5" };
   return map[priority] || "3";
+}
+
+function plainTextToHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/\r\n/g, "\n")
+    .replace(/\r/g, "\n")
+    .split("\n")
+    .map((line) => (line === "" ? "<br>" : line))
+    .join("<br>\n");
 }

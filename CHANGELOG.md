@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`tb edit <messageId>`** — edit an existing draft in place (to/cc/bcc/subject/body/from/priority) with `--draft`/`--open`/`--send` modes
 - **`email_edit` MCP tool** — same capability for agents; returns `messageId` + `previousMessageId` (IMAP may reassign draft IDs on save)
 - Extension route `POST /compose/edit` using `compose.beginNew` + `setComposeDetails` + `saveMessage`
+- **`--keep-unread` on `tb delete` and `tb archive`** — keep unread state before refiling (default now marks read)
+
+### Changed
+- **`tb delete` (to trash) and `tb archive` now mark messages read by default** before refiling, preventing unread clutter in Trash/Archive. Use `--keep-unread` to preserve old behavior.
+- After `tb edit` saves a new draft, the original is intentionally **left in Drafts** (`originalDeleted: false`, `duplicated: true/false`); verify the new draft with `tb read <messageId>`, then clean up the original via `tb delete <previousMessageId>` (archive+read) or `tb delete <previousMessageId> --permanent --confirm` (permanent).
 
 ## [1.0.1] — 2026-04-08
 

@@ -1,6 +1,6 @@
 # CLI Command Reference
 
-All 38 commands in the `tb` CLI. For the quick tour, see the [main README](../README.md). For AI-agent-focused usage, see [CLAUDE.md](CLAUDE.md).
+All 39 commands in the `tb` CLI. For the quick tour, see the [main README](../README.md). For AI-agent-focused usage, see [CLAUDE.md](CLAUDE.md).
 
 ## Global Options
 
@@ -162,6 +162,24 @@ tb forward <messageId> [options]
   --to <address>           # required
   --body <text>            # additional text
   --draft / --open / --send
+
+tb edit <messageId> [options]
+  --to <address>           # replace To (comma-separated)
+  --cc <address>           # replace CC
+  --bcc <address>          # replace BCC
+  --subject <text>         # replace subject
+  --body <text>            # replace body
+  --body-file <path>       # read body from file
+  --html                   # treat body as HTML
+  --from <identityId>      # change sending identity
+  --priority <level>       # highest | high | normal | low | lowest
+  --draft                  # save as draft (default)
+  --open                   # open in Thunderbird compose window
+  --send                   # send immediately
+
+# Only drafts (folder type drafts). Pass only fields to change.
+# After save, messageId may change (IMAP) — use returned messageId.
+# At least one field required unless --open.
 ```
 
 ## Attachments

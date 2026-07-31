@@ -17,7 +17,7 @@ Tested at scale: **22 accounts, 249,000+ messages, 86,000+ unread** — all mana
 ## Features
 
 - 🔐 **Zero credential exposure** — all IMAP/SMTP stays in Thunderbird
-- 📨 **38 CLI commands** — read, search, compose, reply, bulk ops, folder CRUD, attachments
+- 📨 **39 CLI commands** — read, search, compose, reply, edit drafts, bulk ops, folder CRUD, attachments
 - 🤖 **AI-agent friendly** — works with any AI agent via server or shell
 - 🛡️ **Safe by default** — compose/reply/forward save as drafts; permanent delete requires `--confirm`
 - 🎯 **Token-optimized** — `--fields` selection, `--compact` mode, `--max-body` truncation
@@ -76,6 +76,9 @@ tb read 89900 --max-body 500
 # Reply as draft (never auto-sends)
 tb reply 89900 --body "Thanks, I'll review tomorrow"
 
+# Edit an existing draft (messageId may change after save)
+tb edit 12001 --body "Revised body — please review"
+
 # Download a PDF attachment
 tb attachment-download 11 1.2 --output invoice.pdf
 
@@ -100,10 +103,10 @@ Host (macOS / Linux / Windows):              │
 
 | Component | Role |
 |---|---|
-| **Extension** (`extension/`) | Thunderbird WebExtension. Calls `messenger.*` APIs. 43 route handlers. |
+| **Extension** (`extension/`) | Thunderbird WebExtension. Calls `messenger.*` APIs. 44 route handlers. |
 | **Bridge** (`bridge/`) | Stateless HTTP↔WebSocket proxy daemon. No business logic. |
-| **CLI** (`cli/`) | `tb` command — 38 commands. Thin HTTP client. JSON output. |
-| **Server** (`mcp/`) | Optional server for AI agents — 12 curated tools. |
+| **CLI** (`cli/`) | `tb` command — 39 commands. Thin HTTP client. JSON output. |
+| **Server** (`mcp/`) | Optional server for AI agents — 13 curated tools. |
 
 Thunderbird is the source of truth. The CLI never caches or stores email data.
 
@@ -136,7 +139,7 @@ Full guide: **[mcp/README.md](mcp/README.md)**
 | Doc | What's inside |
 |---|---|
 | [docs/SETUP.md](docs/SETUP.md) | Installation, background service, Docker, troubleshooting |
-| [docs/COMMANDS.md](docs/COMMANDS.md) | Full reference for all 38 CLI commands |
+| [docs/COMMANDS.md](docs/COMMANDS.md) | Full reference for all 39 CLI commands |
 | [docs/CLAUDE.md](docs/CLAUDE.md) | AI-agent-focused quick reference + security rules |
 | [mcp/README.md](mcp/README.md) | AI agent integration guide |
 | [SPEC.md](SPEC.md) | Full technical specification |

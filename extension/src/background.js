@@ -640,6 +640,128 @@ async function handleRequest({ method, path, body }) {
     return { success: true, action: "draft_saved" };
   }
 
+  // ─── Edit existing draft ────────────────────────────────────────
+
+  if (path === "/compose/edit" && method === "POST") {
+    const {
+      messageId,
+      to, cc, bcc, subject, body: msgBody, isHTML = false,
+      identityId, priority,
+      send = false, open = false,
+    } = body || {};
+
+    if (!messageId) return { error: "messageId is required" };
+
+    const hasFieldChange = to !== undefined || cc !== undefined || bcc !== undefined
+      || subject !== undefined || msgBody !== undefined
+      || identityId !== undefined || priority !== undefined;
+
+    if (!hasFieldChange && !open && !send) {
+      return { error: "Provide at least one field to change, or use open/send mode" };
+    }
+
+    let msg;
+    try {
+      msg = await messenger.messages.get(messageId);
+    } catch {
+      return { error: "Message not found" };
+    }
+    if (!msg) return { error: "Message not found" };
+
+    if (msg.folder?.type !== "drafts") {
+      return {
+        error: `Message is not a draft (folder type: ${msg.folder?.type || "unknown"})`,
+      };
+    }
+
+    let tab = null;
+    try {
+      // beginNew(messageId) opens the draft "as a new message": ComposeDetails.type
+      // is always "new" (there is no WebExtension API for true draft-in-place editing).
+      // We apply field overrides, then save + reconcile any duplicate (see below).
+      tab = await messenger.compose.beginNew(messageId);
+      const current = await messenger.compose.getComposeDetails(tab.id);
+
+      const details = {};
+      if (to !== undefined) {
+        details.to = Array.isArray(to) ? to : String(to).split(",").map((s) => s.trim()).filter(Boolean);
+      }
+      if (cc !== undefined) {
+        details.cc = Array.isArray(cc) ? cc : String(cc).split(",").map((s) => s.trim()).filter(Boolean);
+      }
+      if (bcc !== undefined) {
+        details.bcc = Array.isArray(bcc) ? bcc : String(bcc).split(",").map((s) => s.trim()).filter(Boolean);
+      }
+      if (subject !== undefined) details.subject = subject;
+      if (identityId !== undefined) details.identityId = identityId;
+      if (priority !== undefined) details.priority = priority;
+
+      if (msgBody !== undefined) {
+        // Compose format of an open window cannot be changed; set the matching body field.
+        if (current.isPlainText) {
+          details.plainTextBody = msgBody;
+        } else if (isHTML) {
+          details.body = msgBody;
+        } else {
+          details.plainTextBody = msgBody;
+        }
+      }
+
+      if (Object.keys(details).length > 0) {
+        await messenger.compose.setComposeDetails(tab.id, details);
+      }
+
+      if (send) {
+        await messenger.compose.sendMessage(tab.id, { mode: "sendNow" });
+        tab = null; // send closes the window
+        return { success: true, action: "sent", previousMessageId: messageId };
+      }
+
+      if (open) {
+        const openedId = tab.id;
+        tab = null; // leave open for human
+        return {
+          success: true,
+          action: "draft_opened",
+          tabId: openedId,
+          messageId,
+          previousMessageId: messageId,
+        };
+      }
+
+      const saved = await messenger.compose.saveMessage(tab.id, { mode: "draft" });
+      const savedId = saved?.messages?.[0]?.id ?? messageId;
+      await messenger.tabs.remove(tab.id);
+      tab = null;
+
+      // beginNew() + saveMessage() creates a *new* draft and leaves the original.
+      // If a distinct draft was saved and the original still exists, move the
+      // original to Trash (recoverable). Safe no-op if TB replaced in place.
+      let originalDeleted = false;
+      if (savedId !== messageId) {
+        let originalGone = false;
+        try { const stillThere = await messenger.messages.get(messageId); originalGone = !stillThere; }
+        catch { originalGone = true; }
+        if (!originalGone) {
+          try { await messenger.messages.delete([messageId], false); originalDeleted = true; }
+          catch { /* leave original; user can clean up */ }
+        }
+      }
+
+      return {
+        success: true,
+        action: "draft_saved",
+        messageId: savedId,
+        previousMessageId: messageId,
+        originalDeleted,
+      };
+    } finally {
+      if (tab) {
+        try { await messenger.tabs.remove(tab.id); } catch { /* already closed */ }
+      }
+    }
+  }
+
   // ─── Stats (GET — legacy) ──────────────────────────────────────
 
   if (path === "/stats" && method === "GET") {

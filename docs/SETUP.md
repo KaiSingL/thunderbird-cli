@@ -44,20 +44,23 @@ nohup node bridge/bridge.js > ~/.tb-bridge.log 2>&1 &
 
 ## Step 2: Install the Thunderbird Extension
 
-### Option A: Signed XPI (recommended for normal use)
+### Option A: XPI from file (recommended for normal use)
 
-The extension is signed by Mozilla through addons.thunderbird.net for self-distribution. It installs permanently and survives Thunderbird restarts.
+Installs permanently and survives Thunderbird restarts. Thunderbird (unlike Firefox) does **not** require Mozilla signing, so a locally-built XPI works fine.
 
-1. Download the latest signed XPI from one of these locations:
-   - **GitHub Releases:** https://github.com/vitalio-sh/thunderbird-cli/releases/latest
-   - **Directly from `main`:** [`dist/releases/thunderbird_ai_bridge-2.0.0-tb.xpi`](../dist/releases/thunderbird_ai_bridge-2.0.0-tb.xpi)
+1. Build the XPI from source:
+   ```bash
+   npm run build:xpi   # produces dist/thunderbird-cli-bridge-<version>.xpi
+   ```
 2. Open Thunderbird → **Add-ons and Themes**
 3. Click the ⚙ gear icon → **Install Add-on From File…**
-4. Select the downloaded `.xpi`
+4. Select the built `.xpi`
 5. Confirm when Thunderbird asks to install
 6. Check the bridge terminal — you should see: `[bridge] Extension connected`
 
-> The signed XPI is byte-identical to the source in `extension/`, but Mozilla's trust registry marks it as verified. You **must** use the XPI downloaded from ATN (or our GitHub Releases) — a locally-built XPI won't install permanently.
+> If a temporary (about:debugging) copy of the add-on is installed, remove it first — Thunderbird rejects a permanent install whose ID is already loaded.
+
+> Optionally submit the XPI to [addons.thunderbird.net](https://addons.thunderbird.net/developers/addon/submit/) ("On your own" / self-distributed) to get a Mozilla-signed build for distribution to others.
 
 ### Option B: Temporary add-on (for developers making changes)
 

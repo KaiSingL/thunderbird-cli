@@ -49,10 +49,15 @@ npm install                    # install all workspace dependencies
 cd cli && npm link && cd ..    # make 'tb' available globally
 ```
 
-Then install the signed Thunderbird extension:
+Then install the Thunderbird extension:
+
+```bash
+npm run build:xpi   # produces dist/thunderbird-cli-bridge-<version>.xpi
+```
+
 1. Open Thunderbird → **Add-ons and Themes**
 2. Click ⚙ → **Install Add-on From File…**
-3. Select `dist/releases/thunderbird_ai_bridge-2.0.0-tb.xpi`
+3. Select the built `.xpi` from `dist/`
 
 ```bash
 # Verify everything works
